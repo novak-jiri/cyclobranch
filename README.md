@@ -33,17 +33,16 @@ A tool for mass spectrometry data analysis.
 ## Supported file formats
   * mzML, imzML
     * profile or centroid spectra
-    * profile spectra require [OpenMS 2.x](https://sourceforge.net/projects/open-ms/files/OpenMS/OpenMS-2.4/) installed 
+    * profile spectra require [OpenMS 2.x or higher](https://github.com/OpenMS/OpenMS/releases) installed 
   * mzXML
     * centroid spectra
-    * requires [OpenMS 2.x](https://sourceforge.net/projects/open-ms/files/OpenMS/OpenMS-2.4/) installed
+    * requires [OpenMS 2.x or higher](https://github.com/OpenMS/OpenMS/releases) installed
   * baf (Bruker)
     * profile and centroid spectra
-    * requires [CompassXport 3.0](http://www.bruker.com/service/support-upgrades/software-downloads/mass-spectrometry.html) installed
     * Windows only
   * raw (Thermo)
     * profile or centroid spectra
-    * requires [OpenMS 2.x](https://sourceforge.net/projects/open-ms/files/OpenMS/OpenMS-2.4/) including ProteoWizard installed
+    * requires [OpenMS 2.x or higher](https://github.com/OpenMS/OpenMS/releases) including ProteoWizard installed
     * Windows only
   * raw (Waters)
     * profile and centroid spectra
@@ -55,7 +54,7 @@ A tool for mass spectrometry data analysis.
     * tab separated mass-to-charge ratio and intensity on each line; multiple peaklists separated by an empty line
   
 ## Homepage
-https://ms.biomed.cas.cz/cyclobranch/
+https://ms.mbu.cas.cz/cyclobranch/
   
 ## References and More Information
   * quantitation of small molecules in LC-MS data
