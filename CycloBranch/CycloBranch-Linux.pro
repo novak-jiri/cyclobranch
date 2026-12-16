@@ -35,6 +35,8 @@ HEADERS += core/cBrick.h \
            core/cTheoreticalSpectrumList.h \
            core/utilities.h \
            gui/cAboutWidget.h \
+           gui/cAISettingsDialog.h \
+           gui/cAISearchWidget.h \
            gui/cBranchCyclicWidget.h \
            gui/cBranchedWidget.h \
            gui/cBricksDatabaseProxyModel.h \
@@ -90,6 +92,8 @@ HEADERS += core/cBrick.h \
            gui/cSummaryPeaksTableProxyModel.h \
            gui/cSummaryPeaksTableWidget.h \
            gui/cViewButtonDelegate.h \
+           gui/cWikiDataSearchWidget.h \
+           parallel/cFormulaGeneratorThreadMS1.h \
            parallel/cFormulaPredictorThread.h \
            parallel/cGraphReaderThread.h \
            parallel/cSpectrumAnalyzerThreadMS1.h \
@@ -118,6 +122,8 @@ SOURCES += core/cBrick.cpp \
            core/cTheoreticalSpectrumList.cpp \
            core/utilities.cpp \
            gui/cAboutWidget.cpp \
+           gui/cAISettingsDialog.cpp \
+           gui/cAISearchWidget.cpp \
            gui/cBranchCyclicWidget.cpp \
            gui/cBranchedWidget.cpp \
            gui/cBricksDatabaseProxyModel.cpp \
@@ -173,6 +179,8 @@ SOURCES += core/cBrick.cpp \
            gui/cSummaryPeaksTableProxyModel.cpp \
            gui/cSummaryPeaksTableWidget.cpp \
            gui/cViewButtonDelegate.cpp \
+           gui/cWikiDataSearchWidget.cpp \
+           parallel/cFormulaGeneratorThreadMS1.cpp \
            parallel/cFormulaPredictorThread.cpp \
            parallel/cGraphReaderThread.cpp \
            parallel/cSpectrumAnalyzerThreadMS1.cpp \

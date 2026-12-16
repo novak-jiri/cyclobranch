@@ -2,6 +2,8 @@
 #include "gui/cMainThread.h"
 #include "gui/cEventFilter.h"
 
+#include <xercesc/framework/MemBufInputSource.hpp>
+
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -18,6 +20,10 @@
 #include <QMenu>
 #include <QClipboard>
 #include <QApplication>
+#include <QInputDialog>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
 
 
 cSequenceDatabaseWidget::cSequenceDatabaseWidget(cGlobalPreferences* globalpreferences, QWidget* parent) {
@@ -165,6 +171,12 @@ cSequenceDatabaseWidget::cSequenceDatabaseWidget(cGlobalPreferences* globalprefe
 	toolbarFile->addAction(actionImportDatabase);
 	connect(actionImportDatabase, SIGNAL(triggered()), this, SLOT(importDatabase()));
 
+	actionImportFromWikidata = new QAction(QIcon(":/images/icons/searchw.png"), tr("Search &Wikidata..."), this);
+	actionImportFromWikidata->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_W));
+	actionImportFromWikidata->setToolTip("Search Wikidata... (Ctrl + W)");
+	toolbarFile->addAction(actionImportFromWikidata);
+	connect(actionImportFromWikidata, SIGNAL(triggered()), this, SLOT(importFromWikidata()));
+
 	actionCloseWindow = new QAction(QIcon(":/images/icons/33.png"), tr("&Close"), this);
 	actionCloseWindow->setShortcut(QKeySequence(Qt::Key_Escape));
 	actionCloseWindow->setToolTip("Close (Esc)");
@@ -223,6 +235,7 @@ cSequenceDatabaseWidget::cSequenceDatabaseWidget(cGlobalPreferences* globalprefe
 	menuFile->addAction(actionSaveDatabaseAs);
 	menuFile->addSeparator();
 	menuFile->addAction(actionImportDatabase);
+	menuFile->addAction(actionImportFromWikidata);
 	menuFile->addSeparator();
 	menuFile->addAction(actionCloseWindow);
 
@@ -261,6 +274,8 @@ cSequenceDatabaseWidget::cSequenceDatabaseWidget(cGlobalPreferences* globalprefe
 	sequences.clear();
 
 	setDataModified(false);
+
+	lastorganismname = "Pseudomonas aeruginosa";
 }
 
 
@@ -293,6 +308,7 @@ cSequenceDatabaseWidget::~cSequenceDatabaseWidget() {
 	delete actionSaveDatabase;
 	delete actionSaveDatabaseAs;
 	delete actionImportDatabase;
+	delete actionImportFromWikidata;
 	delete actionCloseWindow;
 	delete actionAddRow;
 	delete actionRemoveSelectedRows;
@@ -374,6 +390,8 @@ void cSequenceDatabaseWidget::resetHeader() {
 		rowsfiltercombobox1->addItem(databasemodel->horizontalHeaderItem(i)->text());
 		rowsfiltercombobox2->addItem(databasemodel->horizontalHeaderItem(i)->text());
 	}
+	rowsfiltercombobox1->setCurrentIndex(1);
+	rowsfiltercombobox2->setCurrentIndex(1);
 
 	database->horizontalHeader()->setStretchLastSection(true);
 	for (int i = 0; i < databasemodel->columnCount(); i++) {
@@ -1103,6 +1121,431 @@ void cSequenceDatabaseWidget::importDatabase() {
 		inputstream.close();
 
 	}
+}
+
+
+void cSequenceDatabaseWidget::importFromWikidata() {
+	bool ok;
+	QString text = QInputDialog::getText(this, tr("Enter an organism name..."), tr("Enter an organism name:"), QLineEdit::Normal, lastorganismname, &ok);
+
+	if (ok && !text.isEmpty()) {
+		lastorganismname = text;
+
+		// SELECT ?name ?formula ?mass ?id WHERE {
+		//   ?species rdfs:label "Pseudomonas aeruginosa"@en.
+		//   ?id wdt:P703 ?species;
+		//	     wdt:P274 ?formula;
+		//	     wdt:P2067 ?mass.
+		//   OPTIONAL {
+		//	   ?id rdfs:label ?name
+		//	   FILTER(lang(?name) = "en").
+		//   }
+		// }
+		// ORDER BY ?mass
+
+		string queryheader = "https://query.wikidata.org/sparql?query=SELECT%20%3Fname%20%3Fformula%20%3Fmass%20%3Fid%20WHERE%20%7B%20%0A%20%20%3Fspecies%20rdfs%3Alabel%20%22";
+		string queryfooter = "%22%40en.%0A%20%20%3Fid%20wdt%3AP703%20%3Fspecies%3B%0A%20%20wdt%3AP274%20%3Fformula%3B%0A%20%20wdt%3AP2067%20%3Fmass.%0A%20%20OPTIONAL%20%7B%20%0A%20%20%20%20%3Fid%20rdfs%3Alabel%20%3Fname%20filter%20(lang(%3Fname)%20%3D%20%22en%22).%0A%20%20%7D%0A%7D%0AORDER%20BY%20%3Fmass";
+
+		string query = queryheader;
+		query += text.replace(" ","%20").toStdString();
+		query += queryfooter;
+	
+		QNetworkAccessManager networkmanager;
+		QNetworkRequest request;
+		QNetworkReply *response;
+
+		request.setUrl(QUrl(query.c_str()));
+		response = networkmanager.get(request);
+
+		QEventLoop loop;
+		QObject::connect(response, SIGNAL(finished()), &loop, SLOT(quit()));
+		loop.exec();
+
+		string xmlresult = response->readAll().toStdString();
+
+		response->deleteLater();
+
+		if (xmlresult.empty()) {
+			QMessageBox msgBox;
+			msgBox.setText("No compounds were found.");
+			msgBox.exec();
+
+			return;
+		}
+
+		//cout << xmlresult << endl;
+
+		vector<string> wid;
+		vector<string> wname;
+		vector<string> wformula;
+		vector<string> wmass;
+		string emptystring;
+		size_t wsize = 0;
+
+		XercesDOMParser* parser = new XercesDOMParser();
+
+		MemBufInputSource* membuf = new MemBufInputSource((const XMLByte*)xmlresult.c_str(), xmlresult.length(), "bufid", false);
+		parser->parse(*membuf);
+
+		DOMDocument* document = parser->getDocument();
+
+		DOMElement* root = document->getDocumentElement();
+
+		if (!root) {
+			return;
+		}
+
+		if (compareElementTagName(root, "sparql")) {
+
+			DOMNode* currentNode1 = root->getFirstChild();
+			while (currentNode1) {
+
+
+				if (currentNode1->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+					DOMElement* currentElement1 = dynamic_cast<xercesc::DOMElement*>(currentNode1);
+					if (compareElementTagName(currentElement1, "results")) {
+
+						// childrens of results
+						DOMNode* currentNode2 = currentNode1->getFirstChild();
+						while (currentNode2) {
+
+
+							if (currentNode2->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+								DOMElement* currentElement2 = dynamic_cast<xercesc::DOMElement*>(currentNode2);
+								if (compareElementTagName(currentElement2, "result")) {
+
+									wid.push_back(emptystring);
+									wname.push_back(emptystring);
+									wformula.push_back(emptystring);
+									wmass.push_back(emptystring);
+									wsize++;
+
+									// childrens of result
+									DOMNode* currentNode3 = currentNode2->getFirstChild();
+									while (currentNode3) {
+
+
+										if (currentNode3->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+											DOMElement* currentElement3 = dynamic_cast<xercesc::DOMElement*>(currentNode3);
+											if (compareElementTagName(currentElement3, "binding")) {
+
+												string name = getAttribute(currentElement3, "name");
+
+												if (name.compare("formula") == 0) {
+
+
+													// childrens of binding
+													DOMNode* currentNode4 = currentNode3->getFirstChild();
+													while (currentNode4) {
+
+
+														if (currentNode4->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+															DOMElement* currentElement4 = dynamic_cast<xercesc::DOMElement*>(currentNode4);
+															if (compareElementTagName(currentElement4, "literal")) {
+
+																char* temp = XMLString::transcode(currentElement4->getTextContent());
+																string formula(temp);
+																XMLString::release(&temp);
+
+																wformula[wsize - 1] = formula;
+																//cout << formula << " " << i << endl;
+
+															}
+
+														}
+
+
+														currentNode4 = currentNode4->getNextSibling();
+
+													}
+
+												}
+
+												if (name.compare("id") == 0) {
+
+
+													// childrens of binding
+													DOMNode* currentNode4 = currentNode3->getFirstChild();
+													while (currentNode4) {
+
+
+														if (currentNode4->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+															DOMElement* currentElement4 = dynamic_cast<xercesc::DOMElement*>(currentNode4);
+															if (compareElementTagName(currentElement4, "uri")) {
+
+																char* temp = XMLString::transcode(currentElement4->getTextContent());
+																string id(temp);
+																XMLString::release(&temp);
+
+																wid[wsize - 1] = id;
+																//cout << id << " " << i << endl;
+
+															}
+
+														}
+
+
+														currentNode4 = currentNode4->getNextSibling();
+
+													}
+
+
+												}
+
+												if (name.compare("name") == 0) {
+
+
+													// childrens of binding
+													DOMNode* currentNode4 = currentNode3->getFirstChild();
+													while (currentNode4) {
+
+
+														if (currentNode4->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+															DOMElement* currentElement4 = dynamic_cast<xercesc::DOMElement*>(currentNode4);
+															if (compareElementTagName(currentElement4, "literal")) {
+
+																char* temp = XMLString::transcode(currentElement4->getTextContent());
+																string name(temp);
+																XMLString::release(&temp);
+
+																wname[wsize - 1] = name;
+																//cout << name << " " << i << endl;
+
+															}
+
+														}
+
+
+														currentNode4 = currentNode4->getNextSibling();
+
+													}
+
+
+												}
+
+												if (name.compare("mass") == 0) {
+
+
+													// childrens of binding
+													DOMNode* currentNode4 = currentNode3->getFirstChild();
+													while (currentNode4) {
+
+
+														if (currentNode4->getNodeType() == DOMNode::ELEMENT_NODE) {
+
+															DOMElement* currentElement4 = dynamic_cast<xercesc::DOMElement*>(currentNode4);
+															if (compareElementTagName(currentElement4, "literal")) {
+
+																char* temp = XMLString::transcode(currentElement4->getTextContent());
+																string mass(temp);
+																XMLString::release(&temp);
+
+																wmass[wsize - 1] = mass;
+																//cout << mass << " " << i << endl;
+
+															}
+
+														}
+
+
+														currentNode4 = currentNode4->getNextSibling();
+
+													}
+
+
+												}
+
+											}
+
+										}
+
+
+										currentNode3 = currentNode3->getNextSibling();
+
+									}
+
+
+								}
+
+							}
+
+
+							currentNode2 = currentNode2->getNextSibling();
+
+						}
+
+
+					}
+
+				}
+
+
+				currentNode1 = currentNode1->getNextSibling();
+
+			}
+
+
+		}
+
+		delete membuf;
+		delete parser;
+
+
+		cSequenceDatabase wikisequences;
+
+		for (int i = 0; i < wsize; i++) {
+			cSequence s;
+			QString qname;
+			QString qfrm;
+			QString qref;
+
+			qname = wname[i].c_str();
+			qname = qname.replace(",", ".");
+
+			qfrm = wformula[i].c_str();
+			qfrm = qfrm.replace("?", "");
+			qfrm = qfrm.replace("+", "");
+			qfrm = qfrm.replace("-", "");
+
+			qref = wid[i].c_str();
+			qref = qref.replace("http://www.wikidata.org/entity/", "wd:");
+
+			s.setPeptideType(other);
+			s.setName(qname.toStdString());
+			s.setSummaryFormula(qfrm.toStdString());
+			s.setReference(qref.toStdString());
+
+			wikisequences.push_back(s);
+
+			//cout << i + 1 << " " << wid[i] << " " << wname[i] << " " << wformula[i] << " " << wmass[i] << endl;
+			//cout << wikisequences[i].getName() << " " << wikisequences[i].getSummaryFormula() << " " << wikisequences[i].getReference() << endl;
+		}
+
+
+		if (wikisequences.size() == 0) {
+			QMessageBox msgBox;
+			msgBox.setText("No compounds can be added.");
+			msgBox.exec();
+
+			return;
+		}
+
+
+		resetFilter();
+
+		string stmp;
+		size_t pos;
+
+		//QProgressDialog progress("Importing Compounds...", "Cancel", 0, wikisequences.size(), this);
+		//progress.setMinimumWidth(250);
+		//cEventFilter filter;
+		//progress.installEventFilter(&filter);
+		//progress.setMinimumDuration(0);
+		//progress.setWindowModality(Qt::ApplicationModal);
+		//progress.setValue(0);
+
+		database->setModel(0);
+		proxymodel->setSourceModel(0);
+		database->setSortingEnabled(false);
+
+		cSummaryFormula formula;
+		int originalrowcount = databasemodel->rowCount();
+		databasemodel->setRowCount(originalrowcount + wikisequences.size());
+		for (int i = 0; i < wikisequences.size(); i++) {
+			databasemodel->setItem(i + originalrowcount, 0, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 0)->setFlags(databasemodel->item(i + originalrowcount, 0)->flags() & ~Qt::ItemIsEditable);
+
+			databasemodel->setItem(i + originalrowcount, 1, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 1)->setData(QVariant::fromValue((int)wikisequences[i].getPeptideType()), Qt::DisplayRole);
+
+			databasemodel->setItem(i + originalrowcount, 2, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 2)->setText(wikisequences[i].getName().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 3, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 3)->setText(wikisequences[i].getSummaryFormula().c_str());
+
+			formula.setFormula(wikisequences[i].getSummaryFormula());
+			databasemodel->setItem(i + originalrowcount, 4, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 4)->setData(QVariant::fromValue(cropPrecisionToSixDecimalsByteArray(formula.getMass())), Qt::DisplayRole);
+
+			databasemodel->setItem(i + originalrowcount, 5, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 5)->setText(wikisequences[i].getSequence().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 6, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 6)->setText(wikisequences[i].getNTterminalModification().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 7, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 7)->setText(wikisequences[i].getCTterminalModification().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 8, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 8)->setText(wikisequences[i].getBranchModification().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 9, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 9)->setText(wikisequences[i].getReference().c_str());
+
+			databasemodel->setItem(i + originalrowcount, 10, new QStandardItem());
+			databasemodel->item(i + originalrowcount, 10)->setText("");
+			stmp = wikisequences[i].getNameWithReferenceAsHTMLString();
+			pos = stmp.find('\"');
+			if (pos + 1 != string::npos) {
+				stmp = stmp.substr(pos + 1);
+				pos = stmp.rfind('\"');
+				if (pos != string::npos) {
+					stmp = stmp.substr(0, pos);
+
+					// crop RT info
+					pos = stmp.rfind('@');
+					if (pos != string::npos) {
+						stmp = stmp.substr(0, pos);
+					}
+
+					databasemodel->item(i + originalrowcount, 10)->setText(stmp.c_str());
+				}
+			}
+
+			sequences.push_back(wikisequences[i]);
+
+			//progress.setValue(i);
+			//if (progress.wasCanceled()) {
+			//	deleteTable();
+			//	resetHeader();
+			//	sequences.clear();
+			//	databasefile = "";
+			//	setWindowTitle(editorname);
+			//	break;
+			//}
+		}
+
+		proxymodel->setSourceModel(databasemodel);
+		database->setModel(proxymodel);
+		database->setSortingEnabled(true);
+		proxymodel->sort(-1);
+
+		for (int i = 0; i < databasemodel->columnCount(); i++) {
+			database->resizeColumnToContents(i);
+		}
+		database->setColumnWidth(1, 150);
+		database->setColumnWidth(2, 400);
+		database->setColumnWidth(5, 400);
+
+		//if (progress.wasCanceled()) {
+		//	setDataModified(false);
+		//}
+		//else {
+		//	setDataModified(true);
+		//}
+
+		//progress.setValue(wikisequences.size());
+
+		setDataModified(true);
+	}
+
 }
 
 

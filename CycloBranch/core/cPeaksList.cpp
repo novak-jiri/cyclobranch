@@ -263,10 +263,10 @@ void cPeaksList::loadFromMGFStream(ifstream &stream, int timeunit) {
 	}
 
 	while (stream.good() && !(strstr(s.c_str(),"END IONS"))) {
-		getline(stream,s);
 		if (s.size() > 0) {
 			break;
 		}
+		getline(stream, s);
 	}
 
 	while (stream.good() && !(strstr(s.c_str(),"END IONS"))) {
@@ -467,6 +467,29 @@ void cPeaksList::cropMaximumMZRatio(double maximummz, double errortolerance) {
 			break;
 		}
 	}
+}
+
+
+void cPeaksList::removeGibbsPeaks(double minrelint, double maxdistance) {
+	int s = size();
+	int j;
+
+	for (int i = 0; i < s; i++) {
+		if (!peaks[i].removeme && (peaks[i].relativeintensity >= minrelint)) {
+			j = i - 1;
+			while ((j >= 0) && (fabs(peaks[i].mzratio - peaks[j].mzratio) <= maxdistance) && (peaks[j].relativeintensity < peaks[j + 1].relativeintensity) && (peaks[j].relativeintensity < 0.1 * peaks[i].relativeintensity)) {
+				peaks[j].removeme = true;
+				j--;
+			}
+			j = i + 1;
+			while ((j < s) && (fabs(peaks[i].mzratio - peaks[j].mzratio) <= maxdistance) && (peaks[j].relativeintensity < peaks[j - 1].relativeintensity) && (peaks[j].relativeintensity < 0.1 * peaks[i].relativeintensity)) {
+				peaks[j].removeme = true;
+				j++;
+			}
+		}
+	}
+
+	removeObsolete();
 }
 
 
@@ -806,53 +829,6 @@ int cPeaksList::getCoordinateX() {
 
 int cPeaksList::getCoordinateY() {
 	return y;
-}
-
-
-void cPeaksList::store(ofstream& os) {
-	int size;
-
-	size = (int)peaks.size();
-	os.write((char *)&size, sizeof(int));
-
-	for (int i = 0; i < (int)peaks.size(); i++) {
-		peaks[i].store(os);
-	}
-
-	os.write((char *)&rt, sizeof(double));
-
-	os.write((char *)&rtunit, sizeof(int));
-
-	os.write((char *)&x, sizeof(int));
-	os.write((char *)&y, sizeof(int));
-
-	storeString(title, os);
-}
-
-
-void cPeaksList::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	int size;
-
-	is.read((char *)&size, sizeof(int));
-	peaks.resize(size);
-
-	for (int i = 0; i < (int)peaks.size(); i++) {
-		peaks[i].load(is);
-	}
-
-	is.read((char *)&rt, sizeof(double));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 12)) {
-		is.read((char *)&rtunit, sizeof(int));
-	}
-	else {
-		rtunit = 1;
-	}
-
-	is.read((char *)&x, sizeof(int));
-	is.read((char *)&y, sizeof(int));
-
-	loadString(title, is);
 }
 
 

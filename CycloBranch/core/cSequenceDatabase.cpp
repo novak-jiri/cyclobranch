@@ -218,27 +218,9 @@ void cSequenceDatabase::erase(int index) {
 }
 
 
-void cSequenceDatabase::store(ofstream& os) {
-	int size;
-
-	size = (int)sequences.size();
-	os.write((char *)&size, sizeof(int));
-
-	for (int i = 0; i < (int)sequences.size(); i++) {
-		sequences[i].store(os);
-	}
-}
-
-
-void cSequenceDatabase::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	int size;
-
-	is.read((char *)&size, sizeof(int));
-	sequences.resize(size);
-
-	for (int i = 0; i < (int)sequences.size(); i++) {
-		sequences[i].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-	}
+void cSequenceDatabase::attach(cSequenceDatabase& sequencedatabase) {
+	sequences.reserve(sequences.size() + sequencedatabase.sequences.size());
+	sequences.insert(sequences.end(), sequencedatabase.sequences.begin(), sequencedatabase.sequences.end());
 }
 
 
@@ -258,6 +240,7 @@ void cSequenceDatabase::attachDecoys(bool& terminatecomputation) {
 
 		summary = sequences[i].getSummaryFormula() + "H";
 		sequence.setSummaryFormula(summary);
+		sequence.setFileIDs(sequences[i].getFileIDs());
 		sequences.push_back(sequence);
 	}
 }

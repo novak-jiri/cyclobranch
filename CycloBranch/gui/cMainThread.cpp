@@ -4,8 +4,8 @@
 cIsotopePatternCache isotopepatterncache;
 
 
-string cMainThread::getCurrentTime(QTime& time) {
-	int secs = time.elapsed() / 1000;
+string cMainThread::getCurrentTime(int time) {
+	int secs = time / 1000;
 	int mins = (secs / 60) % 60;
 	int hrs = (secs / 3600);
 	secs = secs % 60;
@@ -14,12 +14,14 @@ string cMainThread::getCurrentTime(QTime& time) {
 }
 
 
-void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpectrum* testspectrum, vector< vector< vector<int> > >* testhintsindexvector, cTheoreticalSpectrumList* testlistoftheoreticalspectra, vector< vector<cPeaksList> >* testunmatchedpeaksvector) {
+void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, int& generatepeakstime, int& analysistime, int& processingtime, cTheoreticalSpectrum* testspectrum, vector< vector< vector<int> > >* testhintsindexvector, cTheoreticalSpectrumList* testlistoftheoreticalspectra, vector< vector<cPeaksList> >* testunmatchedpeaksvector) {
 	if (testspectrum) {
 		*os << "===== running test - singleThreadMS1 =====" << endl;
 	}
 
-	*os << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+	*os << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
+	generatepeakstime = time.elapsed();
 
 	*os << "Generating theoretical peaks... ";
 
@@ -78,6 +80,13 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 	//convertStringIntUnorderedMapToStringVector(tempmap, parameters.isotopeformulaidtodesc);
 
 	*os << "ok" << endl;
+
+	*os << endl << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
+	generatepeakstime = time.elapsed() - generatepeakstime;
+
+	analysistime = time.elapsed();
+
 	*os << "Comparing theoretical peaks with the experimental peaklist(s)... " << endl;
 	*os << "Number of input files: " << parameters.peaklistseriesvector.size() << endl;
 
@@ -92,7 +101,7 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 		}
 	}
 
-	*os << endl << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+	*os << endl;
 
 	bool lcms;
 	bool rtavailable;
@@ -104,7 +113,39 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 	vector< vector<cPeaksList> > unmatchedpeaksvector;
 	unmatchedpeaksvector.resize(parameters.peaklistseriesvector.size());
 
+	vector<cTheoreticalSpectrum> tsvec;
+
+	if (parameters.mode == compoundsearch) {
+		tsvec.resize(parameters.peaklistseriesvector.size());
+	}
+
+	analysistime = time.elapsed() - analysistime;
+
+	int atmptime, ptmptime;
+
 	for (int h = 0; h < (int)parameters.peaklistseriesvector.size(); h++) {
+
+		atmptime = time.elapsed();
+
+		if (parameters.mode == compoundsearch) {
+			int peakcount = ts.getNumberOfPeaks();
+			int tsvecrealsize = 0;
+			int seqdbsize = parameters.sequencedatabase.size();
+
+			tsvec[h].setParameters(&parameters);
+			tsvec[h].resizePeakList(peakcount);
+
+			for (int i = 0; i < peakcount; i++) {
+				if ((ts[i].compoundid >= 0) && (ts[i].compoundid < seqdbsize)) {
+					if (parameters.sequencedatabase[ts[i].compoundid].isPresent(h)) {
+						tsvec[h][tsvecrealsize] = ts[i];
+						tsvecrealsize++;
+					}
+				}
+			}
+
+			tsvec[h].resizePeakList(tsvecrealsize);
+		}
 
 		unmatchedpeaksvector[h].resize(parameters.peaklistseriesvector[h].size());
 
@@ -114,7 +155,12 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 		if (lcms || (parameters.peaklistfileformats[h] == mis) || (parameters.peaklistfileformats[h] == imzML)) {
 			*os << "Analyzing spectra in the file no. " << h + 1 << " : " << endl;
 
-			hintsindexvector[h].resize(ts.getNumberOfPeaks());
+			if (parameters.mode == compoundsearch) {
+				hintsindexvector[h].resize(tsvec[h].getNumberOfPeaks());
+			}
+			else {
+				hintsindexvector[h].resize(ts.getNumberOfPeaks());
+			}
 
 			for (int i = 0; i < parameters.peaklistseriesvector[h].size(); i++) {
 				if ((i + 1) % 100 == 0) {
@@ -145,7 +191,13 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 
 				cTheoreticalSpectrum tstmp;
 				tstmp.setParameters(&parameters);
-				tstmp.getHintsIndex(i, h, ts, unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+
+				if (parameters.mode == compoundsearch) {
+					tstmp.getHintsIndex(i, h, tsvec[h], unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+				}
+				else {
+					tstmp.getHintsIndex(i, h, ts, unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+				}
 			}
 
 			for (auto& it : hintsindexvector[h]) {
@@ -155,9 +207,13 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 			*os << " ok" << endl;
 		}
 
-		*os << endl << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+		analysistime += time.elapsed() - atmptime;
+
+		*os << endl << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
 
 		*os << "Processing the file no. " << h + 1 << " peaklist no. : " << endl;
+
+		ptmptime = time.elapsed();
 
 		for (int i = 0; i < parameters.peaklistseriesvector[h].size(); i++) {
 			if ((i + 1) % 100 == 0) {
@@ -189,7 +245,13 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 				}
 			}
 
-			tstmp.compareMSSpectrum(i, h, ts, unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+			if (parameters.mode == compoundsearch) {
+				tstmp.compareMSSpectrum(i, h, tsvec[h], unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+			}
+			else {
+				tstmp.compareMSSpectrum(i, h, ts, unmatchedpeaksvector[h][i], hintsindexvector[h], lcms && rtavailable, skipcomparison);
+			}
+
 			if ((parameters.peaklistfileformats[h] == mis) || (parameters.peaklistfileformats[h] == imzML)) {
 				if (!testspectrum) {
 					parameters.peaklistseriesvector[h][i].clear();
@@ -221,83 +283,16 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 
 		*os << " ok" << endl << "Total number of spectra in the file no. " << h + 1 << " : " << parameters.peaklistseriesvector[h].size() << endl;
 
+		*os << endl << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
 		if (parameters.calculatefdrs && parameters.generateisotopepattern) {
 
-			*os << endl << "Calculating FDRs... ";
+			*os << "Calculating FDRs... ";
 
 			vector<double> targetscoresvector;
-			vector<double> decoyscoresvector;
-			vector<double> allscoresvector;
 			vector<double> fdrs;
-			map<int, double> *targetscores;
-			map<int, double> *decoyscores;
-			map<int, int> numbersofmatchedenvelopes;
-			double minfdr;
-			int targetscoresvectorsize;
 
-			// calculate numbers of matched envelopes in single-pixel spectra
-			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
-				targetscores = &(listoftheoreticalspectra->get(h, i).getTargetScores());
-				decoyscores = &(listoftheoreticalspectra->get(h, i).getDecoyScores());
-
-				for (auto& it : *targetscores) {
-					if (numbersofmatchedenvelopes.count(it.first) == 0) {
-						numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
-					}
-					else {
-						numbersofmatchedenvelopes[it.first]++;
-					}
-				}
-
-				for (auto& it : *decoyscores) {
-					if (numbersofmatchedenvelopes.count(it.first) == 0) {
-						numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
-					}
-					else {
-						numbersofmatchedenvelopes[it.first]++;
-					}
-				}
-			}
-
-			// divide scores by numbers of matched envelopes in all single-pixel spectra
-			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
-				targetscores = &(listoftheoreticalspectra->get(h, i).getTargetScores());
-				decoyscores = &(listoftheoreticalspectra->get(h, i).getDecoyScores());
-
-				for (auto& it : *targetscores) {
-					//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
-					targetscoresvector.push_back(it.second);
-				}
-
-				for (auto& it : *decoyscores) {
-					//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
-					decoyscoresvector.push_back(it.second);
-				}
-			}
-
-			// calculate FDRs
-			sort(targetscoresvector.begin(), targetscoresvector.end());
-			sort(decoyscoresvector.begin(), decoyscoresvector.end());
-
-			allscoresvector = targetscoresvector;
-			allscoresvector.insert(allscoresvector.end(), decoyscoresvector.begin(), decoyscoresvector.end());
-			sort(allscoresvector.begin(), allscoresvector.end());
-
-			targetscoresvectorsize = (int)targetscoresvector.size();
-			fdrs.resize(targetscoresvectorsize);
-			for (int i = 0; i < targetscoresvectorsize; i++) {
-				fdrs[i] = (double)getNumberOfScoreHits(decoyscoresvector, targetscoresvector[i]) / (double)max(getNumberOfScoreHits(allscoresvector, targetscoresvector[i]), 1);
-			}
-
-			// calculate q-values
-			/*for (int i = targetscoresvectorsize - 1; i >= 0; i--) {
-				if ((i == targetscoresvectorsize - 1) || (fdrs[i] < minfdr)) {
-					minfdr = fdrs[i];
-				}
-				if (fdrs[i] > minfdr) {
-					fdrs[i] = minfdr;
-				}
-			}*/
+			calculateFDR(h, targetscoresvector, fdrs);
 
 			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
 				listoftheoreticalspectra->get(h, i).setFDRs(targetscoresvector, fdrs, unmatchedpeaksvector[h][i]);
@@ -311,10 +306,23 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 			listoftheoreticalspectra->get(h, i).finalizeMSSpectrum(unmatchedpeaksvector[h][i], true);
 		}
 
+		if (parameters.mode == compoundsearch) {
+			tsvec[h].clear();
+		}
+
+		processingtime += time.elapsed() - ptmptime;
+
 	}
 
 	if (testspectrum && testhintsindexvector && testlistoftheoreticalspectra && testunmatchedpeaksvector) {
-		*testspectrum = ts;
+		
+		if (parameters.mode == compoundsearch) {
+			// to do
+		}
+		else {
+			*testspectrum = ts;
+		}
+
 		*testhintsindexvector = hintsindexvector;
 
 		//for (int h = 0; h < (int)parameters.peaklistseriesvector.size(); h++) {
@@ -331,12 +339,14 @@ void cMainThread::singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpec
 }
 
 
-void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpectrum* testspectrum, vector< vector< vector<int> > >* testhintsindexvector, cTheoreticalSpectrumList* testlistoftheoreticalspectra, vector< vector<cPeaksList> >* testunmatchedpeaksvector) {
+void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, int& generatepeakstime, int& analysistime, int& processingtime, cTheoreticalSpectrum* testspectrum, vector< vector< vector<int> > >* testhintsindexvector, cTheoreticalSpectrumList* testlistoftheoreticalspectra, vector< vector<cPeaksList> >* testunmatchedpeaksvector) {
 	if (testspectrum) {
 		*os << "===== running test - multiThreadMS1 =====" << endl;
 	}
 
-	*os << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+	*os << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
+	generatepeakstime = time.elapsed();
 
 	*os << "Generating theoretical peaks... ";
 
@@ -367,7 +377,14 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 	QThreadPool::globalInstance()->setMaxThreadCount(parameters.maximumnumberofthreads);
 
 	int sequencestart = 0;
-	int sequencestop = max(100, parameters.sequencedatabase.size() / (2 * parameters.maximumnumberofthreads));
+	int sequencestop;
+
+	if (parameters.mode == compoundsearch) {
+		sequencestop = max(100, parameters.sequencedatabase.size() / (2 * parameters.maximumnumberofthreads));
+	}
+	else {
+		sequencestop = max(100, parameters.sequencedatabase.size() / (2 * parameters.maximumnumberofthreads));
+	}
 
 	int poolreserve = parameters.sequencedatabase.size() / sequencestop;
 	if (parameters.sequencedatabase.size() % sequencestop > 0) {
@@ -439,6 +456,13 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 	//convertStringIntUnorderedMapToStringVector(tempmap, parameters.isotopeformulaidtodesc);
 
 	*os << "ok" << endl;
+	
+	*os << endl << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
+	generatepeakstime = time.elapsed() - generatepeakstime;
+
+	analysistime = time.elapsed();
+
 	*os << "Comparing theoretical peaks with the experimental peaklist(s)... " << endl;
 	*os << "Number of input files: " << parameters.peaklistseriesvector.size() << endl;
 
@@ -457,7 +481,7 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 		}
 	}
 
-	*os << endl << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+	*os << endl;
 
 	bool lcms;
 
@@ -467,7 +491,42 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 	vector< vector< vector<int> > > hintsindexvector;
 	hintsindexvector.resize(parameters.peaklistseriesvector.size());
 
+	vector< vector<cTheoreticalSpectrum*> > spectrumpools;
+
+	if (parameters.mode == compoundsearch) {
+		spectrumpools.resize(parameters.peaklistseriesvector.size());
+	}
+
+	int peakcount;
+	int tsvecrealsize;
+	int seqdbsize;
+
 	for (int h = 0; h < (int)parameters.peaklistseriesvector.size(); h++) {
+
+		if (parameters.mode == compoundsearch) {
+			spectrumpools[h].resize(spectrumpoolsize);
+
+			for (size_t i = 0; i < spectrumpoolsize; i++) {
+				peakcount = spectrumpool[i]->getNumberOfPeaks();
+				tsvecrealsize = 0;
+				seqdbsize = parameters.sequencedatabase.size();
+
+				spectrumpools[h][i] = new cTheoreticalSpectrum();
+				spectrumpools[h][i]->setParameters(&parameters);
+				spectrumpools[h][i]->resizePeakList(peakcount);
+
+				for (int j = 0; j < peakcount; j++) {
+					if (((*spectrumpool[i]->getTheoreticalPeaks())[j].compoundid >= 0) && ((*spectrumpool[i]->getTheoreticalPeaks())[j].compoundid < seqdbsize)) {
+						if (parameters.sequencedatabase[(*spectrumpool[i]->getTheoreticalPeaks())[j].compoundid].isPresent(h)) {
+							(*spectrumpools[h][i]->getTheoreticalPeaks())[tsvecrealsize] = (*spectrumpool[i]->getTheoreticalPeaks())[j];
+							tsvecrealsize++;
+						}
+					}
+				}
+
+				spectrumpools[h][i]->resizePeakList(tsvecrealsize);
+			}
+		}
 
 		hintsindexpoolvector[h].resize(spectrumpoolsize);
 
@@ -488,7 +547,13 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 				}
 
 				cSpectrumAnalyzerThreadMS1* analyzerthread = new cSpectrumAnalyzerThreadMS1();
-				analyzerthread->initialize(this, &parameters, h, spectrumpool[i], &hintsindexpoolvector[h][i], &terminatecomputation);
+
+				if (parameters.mode == compoundsearch) {
+					analyzerthread->initialize(this, &parameters, h, spectrumpools[h][i], &hintsindexpoolvector[h][i], &terminatecomputation);
+				}
+				else {
+					analyzerthread->initialize(this, &parameters, h, spectrumpool[i], &hintsindexpoolvector[h][i], &terminatecomputation);
+				}
 
 				QThreadPool::globalInstance()->start(analyzerthread);
 			}
@@ -500,29 +565,44 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 			}
 
 			*os << "ok" << endl;
+
+			*os << endl << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
 		}
 
 	}
 
-	*os << endl << "Time elapsed: " << getCurrentTime(time) << "." << endl << endl;
+	analysistime = time.elapsed() - analysistime;
 
 	if (terminatecomputation) {
 		for (auto& it : spectrumpool) {
 			delete it;
 		}
+
+		if (parameters.mode == compoundsearch) {
+			for (auto& it : spectrumpools) {
+				for (auto& it2 : it) {
+					delete it2;
+				}
+			}
+		}
+
 		emitEndSignals();
 		return;
 	}
 
-	*os << "Processing the peaklist(s)... ";
+	*os << "Processing the peaklist(s)... " << endl;
+
+	processingtime = time.elapsed();
 
 	vector< vector<cPeaksList> > unmatchedpeaksvector;
 	unmatchedpeaksvector.resize(parameters.peaklistseriesvector.size());
 
-	vector<cTheoreticalSpectrumList*> theoreticalspectrumlistpool;
+	vector< vector<cTheoreticalSpectrum> > theoreticalspectrumlistpool;
 	vector< vector<cPeaksList> > unmatchedpeakspool;
 
 	for (int h = 0; h < (int)parameters.peaklistseriesvector.size(); h++) {
+		*os << "Processing the file no. " << h + 1 << " ... ";
+
 		unmatchedpeaksvector[h].resize(parameters.peaklistseriesvector[h].size());
 
 		theoreticalspectrumlistpool.resize(spectrumpoolsize);
@@ -533,34 +613,29 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 		for (size_t i = 0; i < spectrumpoolsize; i++) {
 			if (terminatecomputation) {
 				break;
-			}
-
-			theoreticalspectrumlistpool[i] = new cTheoreticalSpectrumList();
-
-			theoreticalspectrumlistpool[i]->clear();
-			theoreticalspectrumlistpool[i]->resize((int)parameters.peaklistseriesvector.size());
-
-			for (int j = 0; j < (int)parameters.peaklistseriesvector.size(); j++) {
-				theoreticalspectrumlistpool[i]->clear(j);
-			}
+			}		
 
 			cSpectrumComparatorThreadMS1* comparatorthread = new cSpectrumComparatorThreadMS1();
-			comparatorthread->initialize(this, &parameters, h, spectrumpool[i], &hintsindexpoolvector[h][i], theoreticalspectrumlistpool[i], &unmatchedpeakspool[i], &terminatecomputation);
+
+			if (parameters.mode == compoundsearch) {
+				comparatorthread->initialize(this, &parameters, h, spectrumpools[h][i], &hintsindexpoolvector[h][i], &theoreticalspectrumlistpool[i], &unmatchedpeakspool[i], &terminatecomputation);
+			}
+			else {
+				comparatorthread->initialize(this, &parameters, h, spectrumpool[i], &hintsindexpoolvector[h][i], &theoreticalspectrumlistpool[i], &unmatchedpeakspool[i], &terminatecomputation);
+			}
 
 			QThreadPool::globalInstance()->start(comparatorthread);
 		}
 
 		QThreadPool::globalInstance()->waitForDone();
 
-		serializeTheoreticalSpectrumListPool(h, theoreticalspectrumlistpool, *listoftheoreticalspectra);
-
-		for (auto& it : theoreticalspectrumlistpool) {
-			delete it;
+		if (!terminatecomputation) {
+			serializeTheoreticalSpectrumListPool(h, theoreticalspectrumlistpool, *listoftheoreticalspectra);
+			serializeUnmatchedPeaksPool(h, unmatchedpeakspool, unmatchedpeaksvector);
 		}
 
-		serializeUnmatchedPeaksPool(h, unmatchedpeakspool, unmatchedpeaksvector);
-
-		unmatchedpeakspool.clear();
+		//theoreticalspectrumlistpool.clear();
+		//unmatchedpeakspool.clear();
 
 		if (testspectrum && testunmatchedpeaksvector && testlistoftheoreticalspectra) {
 			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
@@ -574,6 +649,15 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 				for (auto& it : spectrumpool) {
 					delete it;
 				}
+
+				if (parameters.mode == compoundsearch) {
+					for (auto& it : spectrumpools) {
+						for (auto& it2 : it) {
+							delete it2;
+						}
+					}
+				}
+
 				emitEndSignals();
 				return;
 			}
@@ -583,85 +667,16 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 			}
 		}
 
-		*os << " ok" << endl << "Total number of spectra in the file no. " << h + 1 << " : " << parameters.peaklistseriesvector[h].size() << endl;
+		*os << " ok" << endl << "Total number of spectra in the file no. " << h + 1 << " : " << parameters.peaklistseriesvector[h].size() << endl << endl;
 
 		if (parameters.calculatefdrs && parameters.generateisotopepattern) {
 
-			*os << endl << "Calculating FDRs... ";
+			*os << "Calculating FDRs... ";
 
 			vector<double> targetscoresvector;
-			vector<double> decoyscoresvector;
-			vector<double> allscoresvector;
 			vector<double> fdrs;
-			map<int, double> *targetscores;
-			map<int, double> *decoyscores;
-			map<int, int> numbersofmatchedenvelopes;
-			double minfdr;
-			int targetscoresvectorsize;
 
-			// calculate numbers of matched envelopes in single-pixel spectra
-			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
-				targetscores = &(listoftheoreticalspectra->get(h, i).getTargetScores());
-				decoyscores = &(listoftheoreticalspectra->get(h, i).getDecoyScores());
-
-				for (auto& it : *targetscores) {
-					if (numbersofmatchedenvelopes.count(it.first) == 0) {
-						numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
-					}
-					else {
-						numbersofmatchedenvelopes[it.first]++;
-					}
-				}
-
-				for (auto& it : *decoyscores) {
-					if (numbersofmatchedenvelopes.count(it.first) == 0) {
-						numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
-					}
-					else {
-						numbersofmatchedenvelopes[it.first]++;
-					}
-				}
-			}
-
-			// divide scores by numbers of matched envelopes in all single-pixel spectra
-			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
-				targetscores = &(listoftheoreticalspectra->get(h, i).getTargetScores());
-				decoyscores = &(listoftheoreticalspectra->get(h, i).getDecoyScores());
-
-				for (auto& it : *targetscores) {
-					//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
-					targetscoresvector.push_back(it.second);
-				}
-
-				for (auto& it : *decoyscores) {
-					//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
-					decoyscoresvector.push_back(it.second);
-				}
-			}
-
-			// calculate FDRs
-			sort(targetscoresvector.begin(), targetscoresvector.end());
-			sort(decoyscoresvector.begin(), decoyscoresvector.end());
-
-			allscoresvector = targetscoresvector;
-			allscoresvector.insert(allscoresvector.end(), decoyscoresvector.begin(), decoyscoresvector.end());
-			sort(allscoresvector.begin(), allscoresvector.end());
-
-			targetscoresvectorsize = (int)targetscoresvector.size();
-			fdrs.resize(targetscoresvectorsize);
-			for (int i = 0; i < targetscoresvectorsize; i++) {
-				fdrs[i] = (double)getNumberOfScoreHits(decoyscoresvector, targetscoresvector[i]) / (double)max(getNumberOfScoreHits(allscoresvector, targetscoresvector[i]), 1);
-			}
-
-			// calculate q-values
-			/*for (int i = targetscoresvectorsize - 1; i >= 0; i--) {
-				if ((i == targetscoresvectorsize - 1) || (fdrs[i] < minfdr)) {
-					minfdr = fdrs[i];
-				}
-				if (fdrs[i] > minfdr) {
-					fdrs[i] = minfdr;
-				}
-			}*/
+			calculateFDR(h, targetscoresvector, fdrs);
 
 			for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
 				listoftheoreticalspectra->get(h, i).setFDRs(targetscoresvector, fdrs, unmatchedpeaksvector[h][i]);
@@ -671,21 +686,46 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 
 		}
 
+		*os << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
 		for (int i = 0; i < listoftheoreticalspectra->size(h); i++) {
 			listoftheoreticalspectra->get(h, i).finalizeMSSpectrum(unmatchedpeaksvector[h][i], true);
 		}
 
+		if (parameters.mode == compoundsearch) {
+			for (auto& it : spectrumpools[h]) {
+				it->clear();
+			}
+		}
 	}
+
+	theoreticalspectrumlistpool.clear();
+	unmatchedpeakspool.clear();
+
+	processingtime = time.elapsed() - processingtime;
 
 	cTheoreticalSpectrum ts;
 
 	if (testspectrum) {
-		ts.setParameters(&parameters);
-		serializeSpectrumPool(spectrumpool, ts);
+		if (parameters.mode == compoundsearch) {
+			// to do
+		}
+		else {
+			ts.setParameters(&parameters);
+			serializeSpectrumPool(spectrumpool, ts);
+		}
 	}
 
 	for (auto& it : spectrumpool) {
 		delete it;
+	}
+
+	if (parameters.mode == compoundsearch) {
+		for (auto& it : spectrumpools) {
+			for (auto& it2 : it) {
+				delete it2;
+			}
+		}
 	}
 
 	if (testspectrum && testhintsindexvector && testlistoftheoreticalspectra && testunmatchedpeaksvector) {
@@ -702,12 +742,6 @@ void cMainThread::multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpect
 
 		*os << "===== test ended =====" << endl << endl;
 	}
-}
-
-
-void cMainThread::initParallelOutputState(int size) {
-	paralleloutputstate = 0;
-	paralleloutputsize = size;
 }
 
 
@@ -758,18 +792,18 @@ void cMainThread::serializeUnmatchedPeaksPool(int peaklistseriesvectorid, vector
 }
 
 
-void cMainThread::serializeTheoreticalSpectrumListPool(int peaklistseriesvectorid, vector<cTheoreticalSpectrumList*>& theoreticalspectrumlistpool, cTheoreticalSpectrumList& theoreticalspectrumlist) {
+void cMainThread::serializeTheoreticalSpectrumListPool(int peaklistseriesvectorid, vector< vector<cTheoreticalSpectrum> >& theoreticalspectrumlistpool, cTheoreticalSpectrumList& theoreticalspectrumlist) {
 	if (theoreticalspectrumlistpool.size() == 0) {
 		return;
 	}
 
-	for (int i = 0; i < theoreticalspectrumlistpool[0]->size(peaklistseriesvectorid); i++) {
-		theoreticalspectrumlist.add(peaklistseriesvectorid, theoreticalspectrumlistpool[0]->get(peaklistseriesvectorid, i));
+	for (int i = 0; i < theoreticalspectrumlistpool[0].size(); i++) {
+		theoreticalspectrumlist.add(peaklistseriesvectorid, theoreticalspectrumlistpool[0][i]);
 	}
 
 	for (int i = 1; i < theoreticalspectrumlistpool.size(); i++) {
-		for (int j = 0; j < theoreticalspectrumlistpool[i]->size(peaklistseriesvectorid); j++) {
-			theoreticalspectrumlist.get(peaklistseriesvectorid, j).attach(theoreticalspectrumlistpool[i]->get(peaklistseriesvectorid, j));
+		for (int j = 0; j < theoreticalspectrumlistpool[i].size(); j++) {
+			theoreticalspectrumlist.get(peaklistseriesvectorid, j).attach(theoreticalspectrumlistpool[i][j]);
 		}
 	}
 }
@@ -911,6 +945,126 @@ void cMainThread::printIonEstimations(cPeaksList& peaklist) {
 }
 
 
+void cMainThread::calculateFDR(int peaklistseriesvectorid, vector<double>& targetscoresvector, vector<double>& fdrs) {
+	vector<double> decoyscoresvector;
+	vector<double> allscoresvector;
+
+	map<int, double> *targetscores;
+	map<int, double> *decoyscores;
+
+	map<int, double> targetscoresreducedmap;
+	map<int, double> decoyscoresreducedmap;
+
+	//map<int, int> numbersofmatchedenvelopes;
+	//double minfdr;
+	int targetscoresvectorsize;
+
+	// calculate numbers of matched envelopes in individual spectra
+	//for (int i = 0; i < listoftheoreticalspectra->size(peaklistseriesvectorid); i++) {
+	//	targetscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getTargetScores());
+	//	decoyscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getDecoyScores());
+
+	//	for (auto& it : *targetscores) {
+	//		if (numbersofmatchedenvelopes.count(it.first) == 0) {
+	//			numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
+	//		}
+	//		else {
+	//			numbersofmatchedenvelopes[it.first]++;
+	//		}
+	//	}
+
+	//	for (auto& it : *decoyscores) {
+	//		if (numbersofmatchedenvelopes.count(it.first) == 0) {
+	//			numbersofmatchedenvelopes.insert(make_pair(it.first, 1));
+	//		}
+	//		else {
+	//			numbersofmatchedenvelopes[it.first]++;
+	//		}
+	//	}
+	//}
+
+	// select the best score from a set of all matched of the same isotopic pattern
+	for (int i = 0; i < listoftheoreticalspectra->size(peaklistseriesvectorid); i++) {
+		targetscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getTargetScores());
+		decoyscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getDecoyScores());
+
+		for (auto& it : *targetscores) {
+			if (targetscoresreducedmap.count(it.first) == 0) {
+				targetscoresreducedmap.insert(make_pair(it.first, 1));
+			}
+			else {
+				if (it.second < targetscoresreducedmap[it.first]) {
+					targetscoresreducedmap[it.first] = it.second;
+				}
+			}
+		}
+
+		for (auto& it : *decoyscores) {
+			if (decoyscoresreducedmap.count(it.first) == 0) {
+				decoyscoresreducedmap.insert(make_pair(it.first, 1));
+			}
+			else {
+				if (it.second < decoyscoresreducedmap[it.first]) {
+					decoyscoresreducedmap[it.first] = it.second;
+				}
+			}
+		}
+	}
+
+	// divide scores by numbers of matched envelopes in all spectra
+	//for (int i = 0; i < listoftheoreticalspectra->size(peaklistseriesvectorid); i++) {
+	//	targetscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getTargetScores());
+	//	decoyscores = &(listoftheoreticalspectra->get(peaklistseriesvectorid, i).getDecoyScores());
+
+	//	for (auto& it : *targetscores) {
+	//		//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
+	//		targetscoresvector.push_back(it.second);
+	//	}
+
+	//	for (auto& it : *decoyscores) {
+	//		//it.second /= sqrt((double)numbersofmatchedenvelopes[it.first]);
+	//		decoyscoresvector.push_back(it.second);
+	//	}
+	//}
+
+	for (auto& it : targetscoresreducedmap) {
+		targetscoresvector.push_back(it.second);
+	}
+
+	for (auto& it : decoyscoresreducedmap) {
+		decoyscoresvector.push_back(it.second);
+	}
+
+	// calculate FDRs
+	sort(targetscoresvector.begin(), targetscoresvector.end());
+	sort(decoyscoresvector.begin(), decoyscoresvector.end());
+
+	allscoresvector = targetscoresvector;
+	allscoresvector.insert(allscoresvector.end(), decoyscoresvector.begin(), decoyscoresvector.end());
+	sort(allscoresvector.begin(), allscoresvector.end());
+
+	targetscoresvectorsize = (int)targetscoresvector.size();
+	fdrs.resize(targetscoresvectorsize);
+	for (int i = 0; i < targetscoresvectorsize; i++) {
+		fdrs[i] = (double)getNumberOfScoreHits(decoyscoresvector, targetscoresvector[i]) / (double)max(getNumberOfScoreHits(allscoresvector, targetscoresvector[i]), 1);
+	}
+
+	// calculate q-values
+	/*for (int i = targetscoresvectorsize - 1; i >= 0; i--) {
+		if ((i == targetscoresvectorsize - 1) || (fdrs[i] < minfdr)) {
+			minfdr = fdrs[i];
+		}
+		if (fdrs[i] > minfdr) {
+			fdrs[i] = minfdr;
+		}
+	}*/
+
+	//for (int i = 0; i < targetscoresvector.size(); i++) {
+	//	cout << i << "\t" << targetscoresvector[i] << "\t" << fdrs[i] << "\t" << (double)getNumberOfScoreHits(decoyscoresvector, targetscoresvector[i]) << "\t" << (double)max(getNumberOfScoreHits(allscoresvector, targetscoresvector[i]), 1) << endl;
+	//}
+}
+
+
 cMainThread::cMainThread(cParameters& parameters, cTheoreticalSpectrumList& listoftheoreticalspectra, bool enablelogwindow, bool enablestdout) {
 	this->parameters = parameters;
 	this->listoftheoreticalspectra = &listoftheoreticalspectra;
@@ -976,12 +1130,25 @@ cMainThread& cMainThread::operator<<(StandardEndLine manip) {
 }
 
 
+void cMainThread::initParallelOutputState(int size) {
+	paralleloutputstate = 0;
+	paralleloutputsize = size;
+}
+
+
 void cMainThread::addToParallelOutputState(int value) {
 	QMutexLocker ml(&mutex);
+
+	int oldpercent = (double)paralleloutputstate / (double)paralleloutputsize * 100.0;
+
 	paralleloutputstate += value;
 
+	int percent = (double)paralleloutputstate / (double)paralleloutputsize * 100.0;
+
 	if (paralleloutputsize > 0) {
-		*this << endl << int((double)paralleloutputstate / (double)paralleloutputsize * 100.0) << "%";
+		if ((percent % 5 == 0) && (oldpercent != percent)) {
+			*this << endl << percent << "%";
+		}
 		if (paralleloutputsize == paralleloutputstate) {
 			*this << endl;
 		}
@@ -1103,6 +1270,10 @@ void cMainThread::run() {
 				}
 			}
 
+			if (parameters.removegibbspeaks) {
+				parameters.peaklistseriesvector[h][i].removeGibbsPeaks(10.0, 0.1);
+			}
+
 			parameters.peaklistseriesvector[h][i].cropMinimumMZRatio(parameters.minimummz, parameters.fragmentmasserrortolerance);
 
 			if ((parameters.mode == denovoengine) || (parameters.mode == singlecomparison) || (parameters.mode == databasesearch)) {
@@ -1130,10 +1301,16 @@ void cMainThread::run() {
 		}
 	}
 
+	*os << "Time elapsed: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
+
+	int generatecompoundstime = time.elapsed();
+
 	if (parameters.prepareLossesAndCompounds(terminatecomputation) == -1) {
 		emitEndSignals();
 		return;
 	}
+
+	generatecompoundstime = time.elapsed() - generatecompoundstime;
 
 	if (parameters.mode == compoundsearch) {
 		int compoundslimit = 5000000;
@@ -1143,7 +1320,7 @@ void cMainThread::run() {
 		if (parameters.sequencedatabase.size() > compoundslimit) {
 			parameters.sequencedatabase.clear();
 			*os << "Error: The number of generated compounds exceeded the limit " + to_string(compoundslimit) + ". Please, adjust the settings to limit the number of compounds." << endl;
-			*os << "Execution time: " << getCurrentTime(time) << "." << endl << endl;
+			*os << "Execution time: " << getCurrentTime(time.elapsed()) << "." << endl << endl;
 			emitEndSignals();
 			return;
 		}
@@ -1420,12 +1597,16 @@ void cMainThread::run() {
 	if ((parameters.mode == dereplication) || (parameters.mode == compoundsearch)) {
 		bool runtest = false;
 
+		int generatepeakstime = 0;
+		int analysistime = 0;
+		int processingtime = 0;
+
 		if (!runtest) {
 			if (parameters.maximumnumberofthreads > 1) {
-				multiThreadMS1(os, time);
+				multiThreadMS1(os, time, generatepeakstime, analysistime, processingtime);
 			}
 			else {
-				singleThreadMS1(os, time);
+				singleThreadMS1(os, time, generatepeakstime, analysistime, processingtime);
 			}
 		}
 		else {
@@ -1442,10 +1623,10 @@ void cMainThread::run() {
 			vector<vector< cPeaksList > > multiunmatchedpeaks;
 
 			cSequenceDatabase dbbackup = parameters.sequencedatabase;
-			singleThreadMS1(os, time, singletest, &singlehintsindex, singlelistoftheoreticalspectra, &singleunmatchedpeaks);
+			singleThreadMS1(os, time, generatepeakstime, analysistime, processingtime, singletest, &singlehintsindex, singlelistoftheoreticalspectra, &singleunmatchedpeaks);
 
 			parameters.sequencedatabase = dbbackup;
-			multiThreadMS1(os, time, multitest, &multihintsindex, multilistoftheoreticalspectra, &multiunmatchedpeaks);
+			multiThreadMS1(os, time, generatepeakstime, analysistime, processingtime, multitest, &multihintsindex, multilistoftheoreticalspectra, &multiunmatchedpeaks);
 
 			if (singletest->getTheoreticalPeaks()->equals(*multitest->getTheoreticalPeaks())) {
 				*os << endl << "theoretical peaks test ok - singleThreadMS1 vs. multiThreadMS1" << endl;
@@ -1565,6 +1746,19 @@ void cMainThread::run() {
 			delete singlelistoftheoreticalspectra;
 			delete multilistoftheoreticalspectra;
 		}
+
+		if (parameters.mode == compoundsearch) {
+			*os << "Time to generate molecular formulas: " << getCurrentTime(generatecompoundstime) << endl;
+		}
+		*os << "Time to generate theoretical peaks: " << getCurrentTime(generatepeakstime) << endl;
+		*os << "Time to analyze experimental spectra: " << getCurrentTime(analysistime) << endl;
+		*os << "Time to compare theoretical and experimental spectra: " << getCurrentTime(processingtime) << endl;
+		if (parameters.mode == compoundsearch) {
+			*os << "Total: " << getCurrentTime(generatecompoundstime + generatepeakstime + analysistime + processingtime) << endl;
+		}
+		else {
+			*os << "Total: " << getCurrentTime(generatepeakstime + analysistime + processingtime) << endl;
+		}
 	}
 	
 
@@ -1580,7 +1774,7 @@ void cMainThread::run() {
 	}
 
 	*os << endl << appname.toStdString() << " successfully finished at " << time.currentTime().toString().toStdString();
-	*os << " (time elapsed: " << getCurrentTime(time) << ")." << endl;
+	*os << " (time elapsed: " << getCurrentTime(time.elapsed()) << ")." << endl;
 
 	*os << "====================================================================================================" << endl;
 

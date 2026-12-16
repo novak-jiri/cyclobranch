@@ -36,6 +36,7 @@ class cSequence {
 	double rtmin;
 	double rtmax;
 	bool decoy;
+	set<int> fileids;
 
 public:
 
@@ -56,7 +57,20 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		os.write((char *)&peptidetype, sizeof(ePeptideType));
+		storeString(sequence, os);
+		storeString(nterminalmodification, os);
+		storeString(cterminalmodification, os);
+		storeString(branchmodification, os);
+		storeString(name, os);
+		summary.store(os);
+		storeString(reference, os);
+		os.write((char *)&rtmin, sizeof(double));
+		os.write((char *)&rtmax, sizeof(double));
+		os.write((char *)&decoy, sizeof(bool));
+		storeIntSet(fileids, os);
+	}
 
 
 	/**
@@ -66,7 +80,34 @@ public:
 		\param fileversionpart2 second number of .res the file version
 		\param fileversionpart3 third number of .res the file version
 	*/ 
-	void load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3);
+	template <typename TIFStream> void load(TIFStream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
+		is.read((char *)&peptidetype, sizeof(ePeptideType));
+		loadString(sequence, is);
+		loadString(nterminalmodification, is);
+		loadString(cterminalmodification, is);
+		loadString(branchmodification, is);
+		loadString(name, is);
+		summary.load(is);
+		loadString(reference, is);
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 2)) {
+			is.read((char *)&rtmin, sizeof(double));
+			is.read((char *)&rtmax, sizeof(double));
+		}
+		else {
+			rtmin = 0;
+			rtmax = 0;
+		}
+
+		is.read((char *)&decoy, sizeof(bool));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 37)) {
+			loadIntSet(fileids, is);
+		}
+		else {
+			fileids.clear();
+		}
+	}
 
 
 	/**
@@ -222,6 +263,28 @@ public:
 		\param decoy true if sequence is decoy, false otherwise 
 	*/
 	void setDecoy(bool decoy);
+
+
+	/**
+		\brief Check if the sequence/compound is present in a dataset.
+		\param fileid id of a file
+		\retval bool true if the sequence/compound is present in the file, false otherwise
+	*/
+	bool isPresent(int fileid);
+
+
+	/**
+		\brief Get the IDs of files where the compound is present.
+		\retval set<int> set of file IDs
+	*/
+	set<int>& getFileIDs();
+
+
+	/**
+		\brief Set the IDs of files where the compound is present.
+		\param ids set of file IDs
+	*/
+	void setFileIDs(set<int>& ids);
 
 };
 

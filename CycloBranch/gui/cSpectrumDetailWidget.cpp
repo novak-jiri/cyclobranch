@@ -2448,6 +2448,41 @@ void cSpectrumDetailWidget::rawDataStateChanged(bool state) {
 									convert.waitForFinished(-1);
 								}
 							}
+
+							if (globalpreferences->profilebafprocessingmethod == 2) {
+								if (!QFile(datafile.c_str()).exists()) {
+									//string s;
+									//if ((parameters->mode == dereplication) || (parameters->mode == compoundsearch)) {
+									//	s = "External\\windows\\baf\\profilespectrum.exe \"" + parameters->peaklistfilenames[activefileid] + "\" 0 " + to_string(fileid);
+									//}
+									//else {
+									//	s = "External\\windows\\baf\\profilespectrum.exe \"" + parameters->peaklistfilenames[activefileid] + "\" 1 " + to_string(fileid);
+									//}
+									//system(s.c_str());
+
+									QString command = "External\\windows\\baf\\profilespectrum.exe";
+									QString param1 = parameters->peaklistfilenames[activefileid].c_str();
+									
+									QString param2;
+									if ((parameters->mode == dereplication) || (parameters->mode == compoundsearch)) {
+										param2 = "0";
+									}
+									else {
+										param2 = "1";
+									}
+
+									QString param3 = to_string(fileid).c_str();
+
+									QStringList params;
+									params << param1;
+									params << param2;
+									params << param3;
+
+									QProcess convert;
+									convert.start(command, params);
+									convert.waitForFinished(-1);
+								}
+							}
 						#endif
 
 						if (QFile(datafile.c_str()).exists()) {

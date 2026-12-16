@@ -1,8 +1,9 @@
 1) Required packages:
 g++
+make
 libboost-all-dev
 libxerces-c-dev
-qt5-default
+qtbase5-dev
 qt5-image-formats-plugins
 libqt5svg5*
 

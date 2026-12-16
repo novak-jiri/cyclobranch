@@ -13,6 +13,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QFileInfo>
+#include <QTextBrowser>
 #include "core/utilities.h"
 
 
@@ -79,14 +80,19 @@ public:
 		\brief Store the content into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		storeString(htmlstring, os);
+	}
 
 
 	/**
 		\brief Load the content from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		loadString(htmlstring, is);
+		textbrowser->setHtml(htmlstring.c_str());
+	}
 
 
 private:

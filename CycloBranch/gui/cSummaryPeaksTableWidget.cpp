@@ -252,7 +252,7 @@ cSummaryPeaksTableWidget::cSummaryPeaksTableWidget(cGlobalPreferences* globalpre
 
 	//toolbarSearch = addToolBar(tr("Search"));
 
-	//actionSearchPubChem = new QAction(QIcon(":/images/icons/search.png"), tr("Search &PubChem..."), this);
+	//actionSearchPubChem = new QAction(QIcon(":/images/icons/searchp.png"), tr("Search &PubChem..."), this);
 	//actionSearchPubChem->setShortcut(QKeySequence(Qt::CTRL + Qt::Key_P));
 	//actionSearchPubChem->setToolTip("Search PubChem... (Ctrl + P)");
 	//toolbarSearch->addAction(actionSearchPubChem);
@@ -987,27 +987,28 @@ void cSummaryPeaksTableWidget::filterTablerows() {
 
 
 void cSummaryPeaksTableWidget::filterCompound(string name, string iontype, int datatypeview, string mzstr) {
-	if ((datatypeview == 0) || (datatypeview == 1) || (datatypeview == 4) || (datatypeview == 5) || (datatypeview == 6)) {
-		rowsfiltercombobox1->setCurrentText("Theoretical m/z");
-		rowsfiltercomparatorcombobox1->setCurrentText("=");
-		rowsfilterline1->setText(mzstr.c_str());
-	}
-	else {
-		rowsfiltercombobox1->setCurrentText("Name");
-		rowsfiltercomparatorcombobox1->setCurrentText("=");
-		rowsfilterline1->setText(name.c_str());
-	}
+	// name contains formula for compoundsearch
+	rowsfiltercombobox1->setCurrentText("Name");
+	rowsfiltercomparatorcombobox1->setCurrentText("=");
+	rowsfilterline1->setText(name.c_str());
 
 	rowsfilteroperator->setCurrentText("AND");
 
-	if (parameters->generateisotopepattern) {
-		rowsfiltercombobox2->setCurrentText("Pattern Type");
+	if ((datatypeview == 0) || (datatypeview == 1) || (datatypeview == 2) || (datatypeview == 5) || (datatypeview == 6) || (datatypeview == 7)) {
+		rowsfiltercombobox2->setCurrentText("Theoretical m/z");
+		rowsfiltercomparatorcombobox2->setCurrentText("=");
+		rowsfilterline2->setText(mzstr.c_str());
 	}
 	else {
-		rowsfiltercombobox2->setCurrentText("Ion Type");
+		if (parameters->generateisotopepattern) {
+			rowsfiltercombobox2->setCurrentText("Pattern Type");
+		}
+		else {
+			rowsfiltercombobox2->setCurrentText("Ion Type");
+		}
+		rowsfiltercomparatorcombobox2->setCurrentText("=");
+		rowsfilterline2->setText(iontype.c_str());
 	}
-	rowsfiltercomparatorcombobox2->setCurrentText("=");
-	rowsfilterline2->setText(iontype.c_str());
 
 	rowsfiltercasesensitive->setChecked(true);
 	rowsfilterwholeword->setChecked(true);
@@ -2491,7 +2492,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 			QObject::connect(&firstfuturewatcher, SIGNAL(progressRangeChanged(int, int)), &firstdialog, SLOT(setRange(int, int)));
 			QObject::connect(&firstfuturewatcher, SIGNAL(progressValueChanged(int)), &firstdialog, SLOT(setValue(int)));
 
-			QFuture<string> firstfuture = QtConcurrent::mapped(vformulas.begin(), vformulas.end(), cPubchemCIDReader());
+			QFuture<string> firstfuture = QtConcurrent::mapped(vformulas.begin(), vformulas.end(), cPubChemPUGRESTCIDReader());
 
 			firstfuturewatcher.setFuture(firstfuture);
 
@@ -2507,7 +2508,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 
 				cidsvector.resize(vformulas.size());
 
-				cPubchemCIDReader pubchemformulareader;
+				cPubChemPUGRESTCIDReader pubchemformulareader;
 				int count;
 				string firstfutureresult;
 				for (int i = 0; i < (int)vformulas.size(); i++) {
@@ -2527,7 +2528,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 					count = pubchemformulareader.getNumberOfCIDs(firstfutureresult);
 					if (count > 0) {
 						parameters->pchemresults.insert(make_pair(vformulas[i], count));
-						pubchemformulareader.getCommaSeparatedCIDs(firstfutureresult, cidsvector[i]);
+						pubchemformulareader.getCommaSeparatedCIDs(firstfutureresult, cidsvector[i], false);
 						//pubchemformulareader.attachVectorOfCIDs(firstfutureresult, allcids);
 					}
 
@@ -2559,7 +2560,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 				QObject::connect(&secondfuturewatcher, SIGNAL(progressRangeChanged(int, int)), &seconddialog, SLOT(setRange(int, int)));
 				QObject::connect(&secondfuturewatcher, SIGNAL(progressValueChanged(int)), &seconddialog, SLOT(setValue(int)));
 
-				QFuture<string> secondfuture = QtConcurrent::mapped(cidsvector.begin(), cidsvector.end(), cPubchemNameReader());
+				QFuture<string> secondfuture = QtConcurrent::mapped(cidsvector.begin(), cidsvector.end(), cPubChemPUGRESTNameReader());
 
 				secondfuturewatcher.setFuture(secondfuture);
 
@@ -2573,7 +2574,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 
 				if (!secondfuturewatcher.isCanceled()) {
 
-					cPubchemNameReader pubchemnamereader;
+					cPubChemPUGRESTNameReader pubchemnamereader;
 					set<string> reducednames;
 					string link;
 
@@ -2774,7 +2775,7 @@ void cSummaryPeaksTableWidget::searchPubChem() {
 			int i = 0;
 			int count;
 			for (auto& it : formulas) {
-				cPubchemCIDReader pubchemformulareader;
+				cPubChemPUGRESTCIDReader pubchemformulareader;
 				cids = pubchemformulareader.getCIDList(it);
 				count = pubchemformulareader.getNumberOfCIDs(cids);
 

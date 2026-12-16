@@ -77,6 +77,12 @@ const int defaultwinsizey = 875;
 
 
 /**
+	\brief The number of internal standards of compounds.
+*/
+const int internalstandardscount = 3;
+
+
+/**
 	\brief Vendor types.
 */
 enum eVendorType {
@@ -137,11 +143,29 @@ extern QString installdir;
 
 
 /**
+	\brief PubChem PUG REST API.
+*/
+extern QString pubchempugrest;
+
+
+/**
+	\brief PubChem RDF REST API.
+*/
+extern QString pubchemrdfrest;
+
+
+/**
 	\brief Store a vector of integers into an output stream.
 	\param v reference to a vector of integers
 	\param os reference to an output stream
 */
-void storeIntVector(vector<int>& v, ofstream& os);
+template <typename TOFStream> void storeIntVector(vector<int>& v, TOFStream& os) {
+	int size = (int)v.size();
+	os.write((char *)&size, sizeof(int));
+	for (int i = 0; i < (int)v.size(); i++) {
+		os.write((char *)&(v[i]), sizeof(int));
+	}
+}
 
 
 /**
@@ -149,7 +173,47 @@ void storeIntVector(vector<int>& v, ofstream& os);
 	\param v reference to a vector of integers
 	\param is reference to an input stream
 */
-void loadIntVector(vector<int>& v, ifstream& is);
+template <typename TIFStream> void loadIntVector(vector<int>& v, TIFStream& is) {
+	int size;
+	is.read((char *)&size, sizeof(int));
+	v.resize(size);
+	for (int i = 0; i < (int)v.size(); i++) {
+		is.read((char *)&(v[i]), sizeof(int));
+	}
+}
+
+
+/**
+	\brief Store a set of integers into an output stream.
+	\param s reference to a set of integers
+	\param os reference to an output stream
+*/
+template <typename TOFStream> void storeIntSet(set<int>& s, TOFStream& os) {
+	int size = (int)s.size();
+	int value;
+	os.write((char *)&size, sizeof(int));
+	for (auto it : s) {
+		value = it;
+		os.write((char *)&value, sizeof(int));
+	}
+}
+
+
+/**
+	\brief Load a set of integers from an input stream.
+	\param s reference to a set of integers
+	\param is reference to an input stream
+*/
+template <typename TIFStream> void loadIntSet(set<int>& s, TIFStream& is) {
+	int size;
+	int value;
+	is.read((char *)&size, sizeof(int));
+	s.clear();
+	for (int i = 0; i < size; i++) {
+		is.read((char *)&value, sizeof(int));
+		s.insert(value);
+	}
+}
 
 
 /**
@@ -157,7 +221,13 @@ void loadIntVector(vector<int>& v, ifstream& is);
 	\param v reference to a vector of doubles
 	\param os reference to an output stream
 */
-void storeDoubleVector(vector<double>& v, ofstream& os);
+template <typename TOFStream> void storeDoubleVector(vector<double>& v, TOFStream& os) {
+	int size = (int)v.size();
+	os.write((char *)&size, sizeof(int));
+	for (int i = 0; i < (int)v.size(); i++) {
+		os.write((char *)&(v[i]), sizeof(double));
+	}
+}
 
 
 /**
@@ -165,7 +235,14 @@ void storeDoubleVector(vector<double>& v, ofstream& os);
 	\param v reference to a vector of doubles
 	\param is reference to an input stream
 */
-void loadDoubleVector(vector<double>& v, ifstream& is);
+template <typename TIFStream> void loadDoubleVector(vector<double>& v, TIFStream& is) {
+	int size;
+	is.read((char *)&size, sizeof(int));
+	v.resize(size);
+	for (int i = 0; i < (int)v.size(); i++) {
+		is.read((char *)&(v[i]), sizeof(double));
+	}
+}
 
 
 /**
@@ -173,7 +250,11 @@ void loadDoubleVector(vector<double>& v, ifstream& is);
 	\param s reference to a string
 	\param os reference to an output stream
 */ 
-void storeString(string& s, ofstream& os);
+template <typename TOFStream> void storeString(string& s, TOFStream& os) {
+	int size = (int)s.size();
+	os.write((char *)&size, sizeof(int));
+	os.write(s.c_str(), size);
+}
 
 
 /**
@@ -181,7 +262,12 @@ void storeString(string& s, ofstream& os);
 	\param s reference to a string
 	\param is reference to an input stream
 */ 
-void loadString(string& s, ifstream& is);
+template <typename TIFStream> void loadString(string& s, TIFStream& is) {
+	int size;
+	is.read((char *)&size, sizeof(int));
+	s.resize(size);
+	is.read(&s[0], size);
+}
 
 
 /**
@@ -189,7 +275,13 @@ void loadString(string& s, ifstream& is);
 	\param v reference to a vector of strings
 	\param os reference to an output stream
 */ 
-void storeStringVector(vector<string>& v, ofstream& os);
+template <typename TOFStream> void storeStringVector(vector<string>& v, TOFStream& os) {
+	int size = (int)v.size();
+	os.write((char *)&size, sizeof(int));
+	for (int i = 0; i < (int)v.size(); i++) {
+		storeString(v[i], os);
+	}
+}
 
 
 /**
@@ -197,7 +289,14 @@ void storeStringVector(vector<string>& v, ofstream& os);
 	\param v reference to a vector of strings
 	\param is reference to an input stream
 */ 
-void loadStringVector(vector<string>& v, ifstream& is);
+template <typename TIFStream> void loadStringVector(vector<string>& v, TIFStream& is) {
+	int size;
+	is.read((char *)&size, sizeof(int));
+	v.resize(size);
+	for (int i = 0; i < (int)v.size(); i++) {
+		loadString(v[i], is);
+	}
+}
 
 
 /**
@@ -205,7 +304,18 @@ void loadStringVector(vector<string>& v, ifstream& is);
 	\param map reference to a map
 	\param os reference to an output stream
 */
-void storeStringIntMap(map<string, int>& map, ofstream& os);
+template <typename TOFStream> void storeStringIntMap(map<string, int>& map, TOFStream& os) {
+	int size;
+	string s;
+
+	size = (int)map.size();
+	os.write((char *)&size, sizeof(int));
+	for (auto it = map.begin(); it != map.end(); ++it) {
+		s = it->first;
+		storeString(s, os);
+		os.write((char *)&it->second, sizeof(int));
+	}
+}
 
 
 /**
@@ -213,7 +323,18 @@ void storeStringIntMap(map<string, int>& map, ofstream& os);
 	\param map reference to a map
 	\param is reference to an input stream
 */
-void loadStringIntMap(map<string, int>& map, ifstream& is);
+template <typename TIFStream> void loadStringIntMap(map<string, int>& map, TIFStream& is) {
+	int size, value;
+	string s;
+
+	is.read((char *)&size, sizeof(int));
+	map.clear();
+	for (int i = 0; i < size; i++) {
+		loadString(s, is);
+		is.read((char *)&value, sizeof(int));
+		map[s] = value;
+	}
+}
 
 
 /**
@@ -221,7 +342,13 @@ void loadStringIntMap(map<string, int>& map, ifstream& is);
 	\param vector reference to a vector
 	\param os reference to an output stream
 */
-void storeStringIntMapVector(vector< map<string, int> >& vector, ofstream& os);
+template <typename TOFStream> void storeStringIntMapVector(vector< map<string, int> >& vector, TOFStream& os) {
+	int size = (int)vector.size();
+	os.write((char *)&size, sizeof(int));
+	for (int i = 0; i < (int)vector.size(); i++) {
+		storeStringIntMap(vector[i], os);
+	}
+}
 
 
 /**
@@ -229,7 +356,14 @@ void storeStringIntMapVector(vector< map<string, int> >& vector, ofstream& os);
 	\param vector reference to a vector
 	\param is reference to an input stream
 */
-void loadStringIntMapVector(vector< map<string, int> >& vector, ifstream& is);
+template <typename TIFStream> void loadStringIntMapVector(vector< map<string, int> >& vector, TIFStream& is) {
+	int size;
+	is.read((char *)&size, sizeof(int));
+	vector.resize(size);
+	for (int i = 0; i < (int)vector.size(); i++) {
+		loadStringIntMap(vector[i], is);
+	}
+}
 
 
 /**
@@ -237,7 +371,14 @@ void loadStringIntMapVector(vector< map<string, int> >& vector, ifstream& is);
 	\param map reference to a map
 	\param os reference to an output stream
 */
-void storeIntStringMap(map<int, string>& map, ofstream& os);
+template <typename TOFStream> void storeIntStringMap(map<int, string>& map, TOFStream& os) {
+	int size = (int)map.size();
+	os.write((char *)&size, sizeof(int));
+	for (auto it = map.begin(); it != map.end(); ++it) {
+		os.write((char *)&it->first, sizeof(int));
+		storeString(it->second, os);
+	}
+}
 
 
 /**
@@ -245,7 +386,18 @@ void storeIntStringMap(map<int, string>& map, ofstream& os);
 	\param map reference to a map
 	\param is reference to an input stream
 */
-void loadIntStringMap(map<int, string>& map, ifstream& is);
+template <typename TIFStream> void loadIntStringMap(map<int, string>& map, TIFStream& is) {
+	int size, value;
+	string s;
+
+	is.read((char *)&size, sizeof(int));
+	map.clear();
+	for (int i = 0; i < size; i++) {
+		is.read((char *)&value, sizeof(int));
+		loadString(s, is);
+		map[value] = s;
+	}
+}
 
 
 /**
@@ -498,8 +650,6 @@ struct compareStringBySize {
 		\retval bool true if the first string is shorter
 	*/	
 	bool operator()(const std::string& first, const std::string& second) {
-		size_t size1 = first.size();
-		size_t size2 = second.size();
 		if (first.size() < second.size()) {
 			return true;
 		}
@@ -577,5 +727,37 @@ bool isCompatibleVersion(int fileversionpart1, int fileversionpart2, int filever
 string fixLabelCharge(string& str, int sourcecharge, int targetcharge);
 
 
-#endif
+/**
+	\brief Get the number of combinations with repetitions.
+	\param blocks the number of input blocks
+	\param combinedblocks the number of combined blocks
+	\retval unsigned long long the number of combinations with repetitions
+*/
+unsigned long long getNumberOfCombinationsWithRepetitions(int blocks, int combinedblocks);
 
+
+/**
+	\brief Add ones to a molecular formula.
+	\param formula input molecular formula
+	\retval string molecular formula where e.g., NO is changed to N1O1
+*/
+string addOnesToFormula(string formula);
+
+
+/**
+	\brief Remove ones from a molecular formula.
+	\param formula input molecular formula
+	\param prefix a prefix to be inserted before each digit
+	\retval string molecular formula where e.g., N1O1 is changed to NO
+*/
+string removeOnesFromFormula(string formula, string prefix);
+
+
+/**
+	\brief Remove spaces from the start and the end of the input string.
+	\param str input string
+	\retval output string
+*/
+string trimspaces(string& str);
+
+#endif

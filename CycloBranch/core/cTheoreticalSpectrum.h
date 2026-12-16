@@ -88,14 +88,34 @@ struct matchedSeries {
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		size = (int)series.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)series.size(); i++) {
+			os.write((char *)&series[i], sizeof(int));
+		}
+
+		storeString(name, os);
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		int size;
+
+		is.read((char *)&size, sizeof(int));
+		series.resize(size);
+		for (int i = 0; i < (int)series.size(); i++) {
+			is.read((char *)&series[i], sizeof(int));
+		}
+
+		loadString(name, is);
+	}
 
 };
 
@@ -192,6 +212,12 @@ class cTheoreticalSpectrum {
 
 	// remove isotopic patterns under annotation threshold
 	void removePatternsUnderAnnotationThreshold(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks);
+
+	// remove peaks outside lock mass error
+	void removePeaksOutsideLockMassError(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks);
+
+	// remove isotopic patterns outside lock mass error
+	void removePatternsOutsideLockMassError(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks);
 
 	// remove unmatched patterns in fine isotopic patterns
 	void removeUnmatchedPatternsFineSpectra(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks);
@@ -736,7 +762,79 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size, size2;
+
+		theoreticalpeaks.store(os);
+		experimentalpeaks.store(os);
+		candidate.store(os);
+
+		os.write((char *)&experimentalpeaksmatched, sizeof(int));
+
+		size = (int)experimentalmatches.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < size; i++) {
+			size2 = (int)experimentalmatches[i].size();
+			os.write((char *)&size2, sizeof(int));
+			for (auto it = experimentalmatches[i].begin(); it != experimentalmatches[i].end(); ++it) {
+				os.write((char *)&(*it), sizeof(int));
+			}
+		}
+
+		os.write((char *)&scrambledpeaksmatched, sizeof(int));
+
+		size = (int)matchedions.size();
+		os.write((char *)&size, sizeof(int));
+		for (auto it = matchedions.begin(); it != matchedions.end(); ++it) {
+			os.write((char *)&it->first, sizeof(eFragmentIonType));
+
+			size = (int)it->second.size();
+			os.write((char *)&size, sizeof(int));
+			for (auto it2 = it->second.begin(); it2 != it->second.end(); ++it2) {
+				os.write((char *)&it2->first, sizeof(int));
+				os.write((char *)&it2->second, sizeof(int));
+			}
+		}
+
+		os.write((char *)&peakstested, sizeof(int));
+		os.write((char *)&experimentalpeaksmatchedratio, sizeof(double));
+		os.write((char *)&weightedpeaksratio, sizeof(double));
+		os.write((char *)&cosinesimilarity, sizeof(double));
+
+		os.write((char *)&unmatchedexperimentalpeakscount, sizeof(int));
+		storeString(coveragebyseries, os);
+
+		os.write((char *)&valid, sizeof(bool));
+		os.write((char *)&sumofrelativeintensities, sizeof(double));
+
+		storeStringVector(rotationslabels, os);
+
+		os.write((char *)&validposition, sizeof(int));
+		os.write((char *)&reversevalidposition, sizeof(int));
+		os.write((char *)&seriescompleted, sizeof(int));
+		os.write((char *)&pathid, sizeof(int));
+
+		size = (int)targetscores.size();
+		os.write((char *)&size, sizeof(int));
+		for (auto it = targetscores.begin(); it != targetscores.end(); ++it) {
+			os.write((char *)&it->first, sizeof(int));
+			os.write((char *)&it->second, sizeof(double));
+		}
+
+		size = (int)decoyscores.size();
+		os.write((char *)&size, sizeof(int));
+		for (auto it = decoyscores.begin(); it != decoyscores.end(); ++it) {
+			os.write((char *)&it->first, sizeof(int));
+			os.write((char *)&it->second, sizeof(double));
+		}
+
+		size = (int)fdrscores.size();
+		os.write((char *)&size, sizeof(int));
+		for (auto it = fdrscores.begin(); it != fdrscores.end(); ++it) {
+			os.write((char *)&it->first, sizeof(int));
+			os.write((char *)&it->second, sizeof(double));
+		}
+	}
 
 
 	/**
@@ -746,7 +844,97 @@ public:
 		\param fileversionpart2 second number of .res the file version
 		\param fileversionpart3 third number of .res the file version
 	*/
-	void load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3);
+	template <typename TIFStream> void load(TIFStream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
+		int size, size2;
+		eFragmentIonType iontype;
+		int losstype;
+		int number;
+		double value;
+		set<int> setint;
+
+		parameters = 0;
+
+		theoreticalpeaks.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+		experimentalpeaks.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+		candidate.load(is);
+
+		is.read((char *)&experimentalpeaksmatched, sizeof(int));
+
+		is.read((char *)&size, sizeof(int));
+		experimentalmatches.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&size2, sizeof(int));
+			setint.clear();
+			for (int j = 0; j < size2; j++) {
+				is.read((char *)&number, sizeof(int));
+				setint.insert(number);
+			}
+			experimentalmatches.push_back(setint);
+		}
+
+		is.read((char *)&scrambledpeaksmatched, sizeof(int));
+
+		is.read((char *)&size, sizeof(int));
+		matchedions.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&iontype, sizeof(eFragmentIonType));
+
+			is.read((char *)&size2, sizeof(int));
+			for (int j = 0; j < size2; j++) {
+				is.read((char *)&losstype, sizeof(int));
+				is.read((char *)&number, sizeof(int));
+				matchedions[iontype][losstype] = number;
+			}
+		}
+
+		is.read((char *)&peakstested, sizeof(int));
+		is.read((char *)&experimentalpeaksmatchedratio, sizeof(double));
+		is.read((char *)&weightedpeaksratio, sizeof(double));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 22)) {
+			is.read((char *)&cosinesimilarity, sizeof(double));
+		}
+		else {
+			cosinesimilarity = 0;
+		}
+
+		is.read((char *)&unmatchedexperimentalpeakscount, sizeof(int));
+		loadString(coveragebyseries, is);
+
+		is.read((char *)&valid, sizeof(bool));
+		is.read((char *)&sumofrelativeintensities, sizeof(double));
+
+		loadStringVector(rotationslabels, is);
+
+		is.read((char *)&validposition, sizeof(int));
+		is.read((char *)&reversevalidposition, sizeof(int));
+		is.read((char *)&seriescompleted, sizeof(int));
+		is.read((char *)&pathid, sizeof(int));
+
+		is.read((char *)&size, sizeof(int));
+		targetscores.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&number, sizeof(int));
+			is.read((char *)&value, sizeof(double));
+			targetscores[number] = value;
+		}
+
+		is.read((char *)&size, sizeof(int));
+		decoyscores.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&number, sizeof(int));
+			is.read((char *)&value, sizeof(double));
+			decoyscores[number] = value;
+		}
+
+		is.read((char *)&size, sizeof(int));
+		fdrscores.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&number, sizeof(int));
+			is.read((char *)&value, sizeof(double));
+			fdrscores[number] = value;
+		}
+	}
 
 
 	/**

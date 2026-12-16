@@ -31,7 +31,7 @@ private:
 	int peaklistseriesvectorid;
 	cTheoreticalSpectrum* poolspectrum;
 	vector< vector<int> >* hintsindex;
-	cTheoreticalSpectrumList* theoreticalspectrumlist;
+	vector<cTheoreticalSpectrum>* theoreticalspectrumlist;
 	vector<cPeaksList>* unmatchedpeaks;
 	bool* terminatecomputation;
 
@@ -50,7 +50,7 @@ public:
 		\param unmatchedpeaks output list of unmatched peaks
 		\param terminatecomputation pointer to a variable determining that the thread must be stopped
 	*/
-	void initialize(cMainThread* mainthread, cParameters* parameters, int peaklistseriesvectorid, cTheoreticalSpectrum* poolspectrum, vector< vector<int> >* hintsindex, cTheoreticalSpectrumList* theoreticalspectrumlist, vector<cPeaksList>* unmatchedpeaks, bool* terminatecomputation);
+	void initialize(cMainThread* mainthread, cParameters* parameters, int peaklistseriesvectorid, cTheoreticalSpectrum* poolspectrum, vector< vector<int> >* hintsindex, vector<cTheoreticalSpectrum>* theoreticalspectrumlist, vector<cPeaksList>* unmatchedpeaks, bool* terminatecomputation);
 
 
 protected:

@@ -878,40 +878,6 @@ string cBricksDatabase::calculateSummaryFromComposition(int brickid) {
 }
 
 
-void cBricksDatabase::store(ofstream& os) {
-	int size;
-
-	size = (int)bricks.size();
-	os.write((char *)&size, sizeof(int));
-
-	for (int i = 0; i < (int)bricks.size(); i++) {
-		bricks[i].store(os);
-	}
-
-	storeStringIntMap(lossorders, os);
-	storeDoubleVector(lossmasses, os);
-	storeStringVector(losssummaries, os);
-	storeStringIntMapVector(lossmaps, os);
-}
-
-
-void cBricksDatabase::load(ifstream& is) {
-	int size;
-
-	is.read((char *)&size, sizeof(int));
-	bricks.resize(size);
-
-	for (int i = 0; i < (int)bricks.size(); i++) {
-		bricks[i].load(is);
-	}
-
-	loadStringIntMap(lossorders, is);
-	loadDoubleVector(lossmasses, is);
-	loadStringVector(losssummaries, is);
-	loadStringIntMapVector(lossmaps, is);
-}
-
-
 bool cBricksDatabase::checkKetideBlocks(cBrick& brickseries, bool regularblocksorder) {
 	vector<int> intcomposition;
 	brickseries.explodeToIntComposition(intcomposition);

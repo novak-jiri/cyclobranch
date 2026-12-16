@@ -30,6 +30,9 @@
 #include "gui/cSpectrumDetailProxyModel.h"
 #include "gui/cEventFilter.h"
 #include "gui/cPubChemSearchWidget.h"
+#include "gui/cWikiDataSearchWidget.h"
+#include "gui/cAISettingsDialog.h"
+#include "gui/cAISearchWidget.h"
 #include "parallel/cFormulaPredictorThread.h"
 
 
@@ -116,7 +119,9 @@ private:
 	bool terminatecomputation;
 	string errmsg;
 
-	map<string, int> pchemdata;
+	map<string, int> pchemresults;
+	map<string, int> wikiresults;
+	map<string, int> airesults;
 
 	QMenuBar* menuBar;
 	QMenu* menuFile;
@@ -129,7 +134,11 @@ private:
 
 	QAction* actionExportTable;
 	QAction* actionCloseWindow;
-	QAction* actionSearchPubChem; 
+
+	QAction* actionSearchPubChem;
+	QAction* actionSearchWikidata;
+	QAction* actionSearchAI;
+
 	QAction* actionHTMLDocumentation;
 
 	QDoubleSpinBox* doublespinboxmz;
@@ -155,9 +164,45 @@ private:
 	QSplitter* vsplitter2;
 	QSplitter* hsplitter;
 
+	cPubChemSearchWidget* pubchemsearchwidget;
+	cWikidataSearchWidget* wikidatasearchwidget;
+
+	cAISettingsDialog* aisettings;
+	cAISearchWidget* aisearchwidget;
+
+	QString lastkeywordswikidata;
+	int lastwikioption;
+
+	QString lastkeywordspubchem;
+	int lastpubchemoption;
+
 	void preparePeaksTable();
 
 	void deleteTable();
+
+	void searchPubChemNamesOnlineForFormula();
+
+	void searchPubChemNamesOnlineRESTForFormula();
+
+	void searchPubChemNamesOfflineForFormula();
+
+	void searchPubChemTaxonsOnlineForFormula();
+
+	void searchPubChemTaxonsOfflineForFormula();
+
+	void searchPubChemReferencesOnlineForFormula(bool searchkeywords);
+
+	void searchPubChemReferencesOfflineForFormula(bool searchkeywords);
+
+	void searchWikidataKeywordsForFormula();
+
+	void searchWikidataNamesForFormula();
+
+	void searchWikidataTaxonsForFormula();
+
+	void searchWikidataUseRoleForFormula();
+
+	void searchAIOnlineForFormula(int querytype, eProvider provider, string endpoint, string key, string model, string prompt, string manualresponse);
 
 
 private slots:
@@ -185,6 +230,12 @@ private slots:
 
 
 	void searchPubChem();
+
+
+	void searchWikidata();
+
+
+	void searchAI();
 
 };
 

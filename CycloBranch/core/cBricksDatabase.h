@@ -266,14 +266,42 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		size = (int)bricks.size();
+		os.write((char *)&size, sizeof(int));
+
+		for (int i = 0; i < (int)bricks.size(); i++) {
+			bricks[i].store(os);
+		}
+
+		storeStringIntMap(lossorders, os);
+		storeDoubleVector(lossmasses, os);
+		storeStringVector(losssummaries, os);
+		storeStringIntMapVector(lossmaps, os);
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		int size;
+
+		is.read((char *)&size, sizeof(int));
+		bricks.resize(size);
+
+		for (int i = 0; i < (int)bricks.size(); i++) {
+			bricks[i].load(is);
+		}
+
+		loadStringIntMap(lossorders, is);
+		loadDoubleVector(lossmasses, is);
+		loadStringVector(losssummaries, is);
+		loadStringIntMapVector(lossmaps, is);
+	}
 
 
 	/**

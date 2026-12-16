@@ -285,6 +285,44 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	experimentalspectragridlayout->addWidget(fwhmlabel, 12, 0);
 	experimentalspectragridlayout->addWidget(fwhm, 12, 1);
 
+	removegibbspeakscheckbox = new QCheckBox();
+	removegibbspeakscheckbox->setChecked(true);
+	removegibbspeakscheckbox->setToolTip("If enabled, the Gibbs peaks are removed when the data files are loaded.");
+
+	removegibbspeakslayout = new QHBoxLayout();
+	removegibbspeakslayout->addWidget(removegibbspeakscheckbox);
+	removegibbspeakslayout->setMargin(0);
+	removegibbspeakswidget = new QWidget();
+	removegibbspeakswidget->setLayout(removegibbspeakslayout);
+	removegibbspeakswidget->setFixedWidth(leftdefaultwidth);
+	removegibbspeakslabel = new QLabel("Remove Gibbs Peaks:");
+
+	experimentalspectragridlayout->addWidget(removegibbspeakslabel, 13, 0);
+	experimentalspectragridlayout->addWidget(removegibbspeakswidget, 13, 1);
+
+	lockmassenabled = new QCheckBox();
+	lockmassenabled->setChecked(false);
+	lockmassenabled->setToolTip("Enable lock mass.");
+
+	lockmassvalue = new QDoubleSpinBox();
+	lockmassvalue->setToolTip("Enter the value of lock mass. The annotation of a peak with the experimental m/z value close to the lock mass is not listed if the m/z error in ppm is too high.\nThe annotation is listed if |lock - exp|/k1 + k2 >= |ppmerror(exp, th)| where lock is the input lock mass value, exp is an experimental m/z value, th is a theoretical m/z value, k1 = 100 and k2 = 0.5.");
+	lockmassvalue->setDecimals(6);
+	lockmassvalue->setRange(0, 10000);
+	lockmassvalue->setSingleStep(1.0);
+	lockmassvalue->setValue(922.009817);
+
+	lockmasslayout = new QHBoxLayout();
+	lockmasslayout->addWidget(lockmassenabled);
+	lockmasslayout->addWidget(lockmassvalue, 20);
+	lockmasslayout->setMargin(0);
+	lockmasswidget = new QWidget();
+	lockmasswidget->setLayout(lockmasslayout);
+	lockmasswidget->setFixedWidth(leftdefaultwidth);
+	lockmasslabel = new QLabel("Lock Mass:");
+
+	experimentalspectragridlayout->addWidget(lockmasslabel, 14, 0);
+	experimentalspectragridlayout->addWidget(lockmasswidget, 14, 1);
+
 	experimentalspectragroupbox = new QGroupBox("Experimental Spectrum/Spectra");
 	experimentalspectragroupbox->setLayout(experimentalspectragridlayout);
 
@@ -299,7 +337,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio54Fe56Fe->setToolTip("Enter the minimum ratio of 54Fe/56Fe intensities.\nUse 0 if the presence of 54Fe in the spectrum is NOT mandatory.");
 	minratio54Fe56Fe->setDecimals(3);
 	minratio54Fe56Fe->setRange(0, 1);
-	minratio54Fe56Fe->setSingleStep(0.01);
+	minratio54Fe56Fe->setSingleStep(0.1);
 	minratio54Fe56Fe->setValue(0.01);
 	minratio54Fe56Fe->setPrefix("minimum: ");
 
@@ -307,7 +345,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio54Fe56Fe->setToolTip("Enter the maximum ratio of 54Fe/56Fe intensities.\nThe default value is 0.1.");
 	maxratio54Fe56Fe->setDecimals(3);
 	maxratio54Fe56Fe->setRange(0, 1);
-	maxratio54Fe56Fe->setSingleStep(0.01);
+	maxratio54Fe56Fe->setSingleStep(0.1);
 	maxratio54Fe56Fe->setValue(0.1);
 	maxratio54Fe56Fe->setPrefix("maximum: ");
 
@@ -319,7 +357,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio54Fe56FeWidget = new QWidget();
 	ratio54Fe56FeWidget->setLayout(ratio54Fe56FeLayout);
 	ratio54Fe56FeWidget->setFixedWidth(leftdefaultwidth);
-	ratio54Fe56FeLabel = new QLabel("54Fe/56Fe Ratio:");
+	ratio54Fe56FeLabel = new QLabel("54Fe/56Fe Intensity Ratio:");
 
 	isotoperatiosgridlayout->addWidget(ratio54Fe56FeLabel, isotoperow, 0);
 	isotoperatiosgridlayout->addWidget(ratio54Fe56FeWidget, isotoperow, 1);
@@ -331,7 +369,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio60Ni58Ni->setToolTip("Enter the minimum ratio of 60Ni/58Ni intensities.\nUse 0 if the presence of 60Ni in the spectrum is NOT mandatory.");
 	minratio60Ni58Ni->setDecimals(3);
 	minratio60Ni58Ni->setRange(0, 1);
-	minratio60Ni58Ni->setSingleStep(0.01);
+	minratio60Ni58Ni->setSingleStep(0.1);
 	minratio60Ni58Ni->setValue(0);
 	minratio60Ni58Ni->setPrefix("minimum: ");
 	
@@ -339,7 +377,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio60Ni58Ni->setToolTip("Enter the maximum ratio of 60Ni/58Ni intensities.\nThe default value is 0.5 (for FWHM <= 0.001 only).");
 	maxratio60Ni58Ni->setDecimals(3);
 	maxratio60Ni58Ni->setRange(0, 1);
-	maxratio60Ni58Ni->setSingleStep(0.01);
+	maxratio60Ni58Ni->setSingleStep(0.1);
 	maxratio60Ni58Ni->setValue(0.5);
 	maxratio60Ni58Ni->setPrefix("maximum: ");
 
@@ -351,7 +389,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio60Ni58NiWidget = new QWidget();
 	ratio60Ni58NiWidget->setLayout(ratio60Ni58NiLayout);
 	ratio60Ni58NiWidget->setFixedWidth(leftdefaultwidth);
-	ratio60Ni58NiLabel = new QLabel("60Ni/58Ni Ratio:");
+	ratio60Ni58NiLabel = new QLabel("60Ni/58Ni Intensity Ratio:");
 	
 	isotoperatiosgridlayout->addWidget(ratio60Ni58NiLabel, isotoperow, 0);
 	isotoperatiosgridlayout->addWidget(ratio60Ni58NiWidget, isotoperow, 1);
@@ -363,7 +401,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio62Ni58Ni->setToolTip("Enter the minimum ratio of 62Ni/58Ni intensities.\nUse 0 if the presence of 62Ni in the spectrum is NOT mandatory.");
 	minratio62Ni58Ni->setDecimals(3);
 	minratio62Ni58Ni->setRange(0, 1);
-	minratio62Ni58Ni->setSingleStep(0.01);
+	minratio62Ni58Ni->setSingleStep(0.1);
 	minratio62Ni58Ni->setValue(0);
 	minratio62Ni58Ni->setPrefix("minimum: ");
 
@@ -371,7 +409,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio62Ni58Ni->setToolTip("Enter the maximum ratio of 62Ni/58Ni intensities.\nThe default value is 0.1 (for FWHM <= 0.001 only).");
 	maxratio62Ni58Ni->setDecimals(3);
 	maxratio62Ni58Ni->setRange(0, 1);
-	maxratio62Ni58Ni->setSingleStep(0.01);
+	maxratio62Ni58Ni->setSingleStep(0.1);
 	maxratio62Ni58Ni->setValue(0.1);
 	maxratio62Ni58Ni->setPrefix("maximum: ");
 
@@ -383,7 +421,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio62Ni58NiWidget = new QWidget();
 	ratio62Ni58NiWidget->setLayout(ratio62Ni58NiLayout);
 	ratio62Ni58NiWidget->setFixedWidth(leftdefaultwidth);
-	ratio62Ni58NiLabel = new QLabel("62Ni/58Ni Ratio:");
+	ratio62Ni58NiLabel = new QLabel("62Ni/58Ni Intensity Ratio:");
 
 	//isotoperatiosgridlayout->addWidget(ratio62Ni58NiLabel, isotoperow, 0);
 	//isotoperatiosgridlayout->addWidget(ratio62Ni58NiWidget, isotoperow, 1);
@@ -395,7 +433,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio65Cu63Cu->setToolTip("Enter the minimum ratio of 65Cu/63Cu intensities.\nUse 0 if the presence of 65Cu in the spectrum is NOT mandatory.");
 	minratio65Cu63Cu->setDecimals(3);
 	minratio65Cu63Cu->setRange(0, 1);
-	minratio65Cu63Cu->setSingleStep(0.01);
+	minratio65Cu63Cu->setSingleStep(0.1);
 	minratio65Cu63Cu->setValue(0);
 	minratio65Cu63Cu->setPrefix("minimum: ");
 	
@@ -403,7 +441,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio65Cu63Cu->setToolTip("Enter the maximum ratio of 65Cu/63Cu intensities.\nThe default value is 0.6 (for FWHM <= 0.001 only).");
 	maxratio65Cu63Cu->setDecimals(3);
 	maxratio65Cu63Cu->setRange(0, 1);
-	maxratio65Cu63Cu->setSingleStep(0.01);
+	maxratio65Cu63Cu->setSingleStep(0.1);
 	maxratio65Cu63Cu->setValue(0.6);
 	maxratio65Cu63Cu->setPrefix("maximum: ");
 
@@ -415,7 +453,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio65Cu63CuWidget = new QWidget();
 	ratio65Cu63CuWidget->setLayout(ratio65Cu63CuLayout);
 	ratio65Cu63CuWidget->setFixedWidth(leftdefaultwidth);
-	ratio65Cu63CuLabel = new QLabel("65Cu/63Cu Ratio:");
+	ratio65Cu63CuLabel = new QLabel("65Cu/63Cu Intensity Ratio:");
 
 	isotoperatiosgridlayout->addWidget(ratio65Cu63CuLabel, isotoperow, 0);
 	isotoperatiosgridlayout->addWidget(ratio65Cu63CuWidget, isotoperow, 1);
@@ -427,7 +465,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio66Zn64Zn->setToolTip("Enter the minimum ratio of 66Zn/64Zn intensities.\nUse 0 if the presence of 66Zn in the spectrum is NOT mandatory.");
 	minratio66Zn64Zn->setDecimals(3);
 	minratio66Zn64Zn->setRange(0, 1);
-	minratio66Zn64Zn->setSingleStep(0.01);
+	minratio66Zn64Zn->setSingleStep(0.1);
 	minratio66Zn64Zn->setValue(0);
 	minratio66Zn64Zn->setPrefix("minimum: ");
 
@@ -435,7 +473,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio66Zn64Zn->setToolTip("Enter the maximum ratio of 66Zn/64Zn intensities.\nThe default value is 0.7 (for FWHM <= 0.001 only).");
 	maxratio66Zn64Zn->setDecimals(3);
 	maxratio66Zn64Zn->setRange(0, 1);
-	maxratio66Zn64Zn->setSingleStep(0.01);
+	maxratio66Zn64Zn->setSingleStep(0.1);
 	maxratio66Zn64Zn->setValue(0.7);
 	maxratio66Zn64Zn->setPrefix("maximum: ");
 
@@ -447,7 +485,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio66Zn64ZnWidget = new QWidget();
 	ratio66Zn64ZnWidget->setLayout(ratio66Zn64ZnLayout);
 	ratio66Zn64ZnWidget->setFixedWidth(leftdefaultwidth);
-	ratio66Zn64ZnLabel = new QLabel("66Zn/64Zn Ratio:");
+	ratio66Zn64ZnLabel = new QLabel("66Zn/64Zn Intensity Ratio:");
 
 	isotoperatiosgridlayout->addWidget(ratio66Zn64ZnLabel, isotoperow, 0);
 	isotoperatiosgridlayout->addWidget(ratio66Zn64ZnWidget, isotoperow, 1);
@@ -459,7 +497,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio67Zn64Zn->setToolTip("Enter the minimum ratio of 67Zn/64Zn intensities.\nUse 0 if the presence of 67Zn in the spectrum is NOT mandatory.");
 	minratio67Zn64Zn->setDecimals(3);
 	minratio67Zn64Zn->setRange(0, 1);
-	minratio67Zn64Zn->setSingleStep(0.01);
+	minratio67Zn64Zn->setSingleStep(0.1);
 	minratio67Zn64Zn->setValue(0);
 	minratio67Zn64Zn->setPrefix("minimum: ");
 
@@ -467,7 +505,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio67Zn64Zn->setToolTip("Enter the maximum ratio of 67Zn/64Zn intensities.\nThe default value is 0.2 (for FWHM <= 0.001 only).");
 	maxratio67Zn64Zn->setDecimals(3);
 	maxratio67Zn64Zn->setRange(0, 1);
-	maxratio67Zn64Zn->setSingleStep(0.01);
+	maxratio67Zn64Zn->setSingleStep(0.1);
 	maxratio67Zn64Zn->setValue(0.2);
 	maxratio67Zn64Zn->setPrefix("maximum: ");
 
@@ -479,7 +517,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio67Zn64ZnWidget = new QWidget();
 	ratio67Zn64ZnWidget->setLayout(ratio67Zn64ZnLayout);
 	ratio67Zn64ZnWidget->setFixedWidth(leftdefaultwidth);
-	ratio67Zn64ZnLabel = new QLabel("67Zn/64Zn Ratio:");
+	ratio67Zn64ZnLabel = new QLabel("67Zn/64Zn Intensity Ratio:");
 
 	//isotoperatiosgridlayout->addWidget(ratio67Zn64ZnLabel, isotoperow, 0);
 	//isotoperatiosgridlayout->addWidget(ratio67Zn64ZnWidget, isotoperow, 1);
@@ -491,7 +529,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	minratio68Zn64Zn->setToolTip("Enter the minimum ratio of 68Zn/64Zn intensities.\nUse 0 if the presence of 68Zn in the spectrum is NOT mandatory.");
 	minratio68Zn64Zn->setDecimals(3);
 	minratio68Zn64Zn->setRange(0, 1);
-	minratio68Zn64Zn->setSingleStep(0.01);
+	minratio68Zn64Zn->setSingleStep(0.1);
 	minratio68Zn64Zn->setValue(0);
 	minratio68Zn64Zn->setPrefix("minimum: ");
 
@@ -499,7 +537,7 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	maxratio68Zn64Zn->setToolTip("Enter the maximum ratio of 68Zn/64Zn intensities.\nThe default value is 0.5 (for FWHM <= 0.001 only).");
 	maxratio68Zn64Zn->setDecimals(3);
 	maxratio68Zn64Zn->setRange(0, 1);
-	maxratio68Zn64Zn->setSingleStep(0.01);
+	maxratio68Zn64Zn->setSingleStep(0.1);
 	maxratio68Zn64Zn->setValue(0.5);
 	maxratio68Zn64Zn->setPrefix("maximum: ");
 
@@ -511,13 +549,106 @@ cParametersWidget::cParametersWidget(cGlobalPreferences* globalpreferences, QWid
 	ratio68Zn64ZnWidget = new QWidget();
 	ratio68Zn64ZnWidget->setLayout(ratio68Zn64ZnLayout);
 	ratio68Zn64ZnWidget->setFixedWidth(leftdefaultwidth);
-	ratio68Zn64ZnLabel = new QLabel("68Zn/64Zn Ratio:");
+	ratio68Zn64ZnLabel = new QLabel("68Zn/64Zn Intensity Ratio:");
 
 	isotoperatiosgridlayout->addWidget(ratio68Zn64ZnLabel, isotoperow, 0);
 	isotoperatiosgridlayout->addWidget(ratio68Zn64ZnWidget, isotoperow, 1);
 	isotoperow++;
 
-	isotoperatiosgroupbox = new QGroupBox("Isotope Ratios");
+	enablefastpreprocessingcheckbox = new QCheckBox();
+	enablefastpreprocessingcheckbox->setToolTip("If enabled, the presence and intensity ratios of selected isotopes in experimental spectra are checked in a preprocessing step (before the complete theoretical isotopic pattern is generated).");
+
+	enablefastpreprocessinglayout = new QHBoxLayout();
+	enablefastpreprocessinglayout->addWidget(enablefastpreprocessingcheckbox);
+	enablefastpreprocessinglayout->setMargin(0);
+	enablefastpreprocessingwidget = new QWidget();
+	enablefastpreprocessingwidget->setLayout(enablefastpreprocessinglayout);
+	enablefastpreprocessingwidget->setFixedWidth(leftdefaultwidth);
+	enablefastpreprocessinglabel = new QLabel("Enable Fast Preprocessing:");
+
+	isotoperatiosgridlayout->addWidget(enablefastpreprocessinglabel, isotoperow, 0);
+	isotoperatiosgridlayout->addWidget(enablefastpreprocessingwidget, isotoperow, 1);
+	isotoperow++;
+
+	ratio13C12CEnabled = new QCheckBox();
+	ratio13C12CEnabled->setToolTip("Checks if the peak corresponding to 13C exists in the preprocessing step.\nThe Minimum Number of Isotopic Peaks must be bigger than 1 and Enable Fast Preprocessing must be turned on.");
+
+	minratio13C12C = new QDoubleSpinBox();
+	minratio13C12C->setToolTip("Enter the minimum ratio of 13C/12C intensities.");
+	minratio13C12C->setDecimals(3);
+	minratio13C12C->setRange(0, 10.0);
+	minratio13C12C->setSingleStep(0.1);
+	minratio13C12C->setValue(0);
+	minratio13C12C->setPrefix("minimum: ");
+
+	maxratio13C12C = new QDoubleSpinBox();
+	maxratio13C12C->setToolTip("Enter the maximum ratio of 13C/12C intensities.");
+	maxratio13C12C->setDecimals(3);
+	maxratio13C12C->setRange(0, 10.0);
+	maxratio13C12C->setSingleStep(0.1);
+	maxratio13C12C->setValue(1.0);
+	maxratio13C12C->setPrefix("maximum: ");
+
+	ratio13C12CLayout = new QHBoxLayout();
+	ratio13C12CLayout->addWidget(ratio13C12CEnabled);
+	//ratio13C12CLayout->addWidget(minratio13C12C, 10);
+	//ratio13C12CLayout->addWidget(maxratio13C12C, 10);
+	ratio13C12CLayout->setMargin(0);
+	ratio13C12CWidget = new QWidget();
+	ratio13C12CWidget->setLayout(ratio13C12CLayout);
+	ratio13C12CWidget->setFixedWidth(leftdefaultwidth);
+	ratio13C12CLabel = new QLabel("Check for 13C:");
+
+	isotoperatiosgridlayout->addWidget(ratio13C12CLabel, isotoperow, 0);
+	isotoperatiosgridlayout->addWidget(ratio13C12CWidget, isotoperow, 1);
+	isotoperow++;
+
+	falsepositive13Ccheckbox = new QCheckBox();
+	falsepositive13Ccheckbox->setToolTip("Remove false-positive annotations of peaks corresponding to 13C in the preprocessing step. Enable Fast Preprocessing must be turned on.");
+
+	falsepositive13Clayout = new QHBoxLayout();
+	falsepositive13Clayout->addWidget(falsepositive13Ccheckbox);
+	falsepositive13Clayout->setMargin(0);
+	falsepositive13Cwidget = new QWidget();
+	falsepositive13Cwidget->setLayout(falsepositive13Clayout);
+	falsepositive13Cwidget->setFixedWidth(leftdefaultwidth);
+	falsepositive13Clabel = new QLabel("Remove False-Positive Annotations of 13C:");
+
+	isotoperatiosgridlayout->addWidget(falsepositive13Clabel, isotoperow, 0);
+	isotoperatiosgridlayout->addWidget(falsepositive13Cwidget, isotoperow, 1);
+	isotoperow++;
+
+	protonatedforNacheckbox = new QCheckBox();
+	protonatedforNacheckbox->setToolTip("Remove false-positive annotations of sodium adducts if protonated ions are not found in the preprocessing step. Enable Fast Preprocessing must be turned on.");
+
+	protonatedforNalayout = new QHBoxLayout();
+	protonatedforNalayout->addWidget(protonatedforNacheckbox);
+	protonatedforNalayout->setMargin(0);
+	protonatedforNawidget = new QWidget();
+	protonatedforNawidget->setLayout(protonatedforNalayout);
+	protonatedforNawidget->setFixedWidth(leftdefaultwidth);
+	protonatedforNalabel = new QLabel("Remove False-Positive Annotations of Na:");
+
+	isotoperatiosgridlayout->addWidget(protonatedforNalabel, isotoperow, 0);
+	isotoperatiosgridlayout->addWidget(protonatedforNawidget, isotoperow, 1);
+	isotoperow++;
+
+	protonatedforKcheckbox = new QCheckBox();
+	protonatedforKcheckbox->setToolTip("Remove false-positive annotations of potassium adducts if protonated ions are not found in the preprocessing step. Enable Fast Preprocessing must be turned on.");
+
+	protonatedforKlayout = new QHBoxLayout();
+	protonatedforKlayout->addWidget(protonatedforKcheckbox);
+	protonatedforKlayout->setMargin(0);
+	protonatedforKwidget = new QWidget();
+	protonatedforKwidget->setLayout(protonatedforKlayout);
+	protonatedforKwidget->setFixedWidth(leftdefaultwidth);
+	protonatedforKlabel = new QLabel("Remove False-Positive Annotations of K:");
+
+	isotoperatiosgridlayout->addWidget(protonatedforKlabel, isotoperow, 0);
+	isotoperatiosgridlayout->addWidget(protonatedforKwidget, isotoperow, 1);
+	isotoperow++;
+
+	isotoperatiosgroupbox = new QGroupBox("Isotopes");
 	isotoperatiosgroupbox->setLayout(isotoperatiosgridlayout);
 
 
@@ -1046,6 +1177,17 @@ cParametersWidget::~cParametersWidget() {
 	delete fwhmlabel;
 	delete fwhm;
 
+	delete removegibbspeakslabel;
+	delete removegibbspeakscheckbox;
+	delete removegibbspeakslayout;
+	delete removegibbspeakswidget;
+
+	delete lockmasslabel;
+	delete lockmassenabled;
+	delete lockmassvalue;
+	delete lockmasslayout;
+	delete lockmasswidget;
+
 	delete experimentalspectragridlayout;
 	delete experimentalspectragroupbox;
 
@@ -1097,6 +1239,33 @@ cParametersWidget::~cParametersWidget() {
 	delete maxratio68Zn64Zn;
 	delete ratio68Zn64ZnLayout;
 	delete ratio68Zn64ZnWidget;
+
+	delete ratio13C12CLabel;
+	delete ratio13C12CEnabled;
+	delete minratio13C12C;
+	delete maxratio13C12C;
+	delete ratio13C12CLayout;
+	delete ratio13C12CWidget;
+
+	delete falsepositive13Clabel;
+	delete falsepositive13Ccheckbox;
+	delete falsepositive13Clayout;
+	delete falsepositive13Cwidget;
+
+	delete protonatedforNalabel;
+	delete protonatedforNacheckbox;
+	delete protonatedforNalayout;
+	delete protonatedforNawidget;
+
+	delete protonatedforKlabel;
+	delete protonatedforKcheckbox;
+	delete protonatedforKlayout;
+	delete protonatedforKwidget;
+
+	delete enablefastpreprocessinglabel;
+	delete enablefastpreprocessingcheckbox;
+	delete enablefastpreprocessinglayout;
+	delete enablefastpreprocessingwidget;
 
 	delete isotoperatiosgridlayout;
 	delete isotoperatiosgroupbox;
@@ -1353,6 +1522,11 @@ void cParametersWidget::loadSettings() {
 		maximumrt->setValue(settings.value("maximumrt", 0).toDouble());
 		fwhm->setValue(settings.value("fwhm", 0.05).toDouble());
 
+		settings.value("removegibbspeaks", 0).toInt() == 0 ? removegibbspeakscheckbox->setChecked(false) : removegibbspeakscheckbox->setChecked(true);
+
+		settings.value("enablelockmass", 0).toInt() == 0 ? lockmassenabled->setChecked(false) : lockmassenabled->setChecked(true);
+		lockmassvalue->setValue(settings.value("lockmassvalue", 922.009817).toDouble());
+
 		settings.value("enableratio54Fe56Fe", 1).toInt() == 0 ? ratio54Fe56FeEnabled->setChecked(false) : ratio54Fe56FeEnabled->setChecked(true);
 
 		minratio54Fe56Fe->setValue(settings.value("minratio54Fe56Fe", 0.01).toDouble());
@@ -1387,6 +1561,18 @@ void cParametersWidget::loadSettings() {
 
 		minratio68Zn64Zn->setValue(settings.value("minratio68Zn64Zn", 0).toDouble());
 		maxratio68Zn64Zn->setValue(settings.value("maxratio68Zn64Zn", 0.5).toDouble());
+
+		settings.value("enableratio13C12C", 1).toInt() == 0 ? ratio13C12CEnabled->setChecked(false) : ratio13C12CEnabled->setChecked(true);
+
+		minratio13C12C->setValue(settings.value("minratio13C12C", 0).toDouble());
+		maxratio13C12C->setValue(settings.value("maxratio13C12C", 1.0).toDouble());
+
+		settings.value("falsepositive13C", 1).toInt() == 0 ? falsepositive13Ccheckbox->setChecked(false) : falsepositive13Ccheckbox->setChecked(true);
+
+		settings.value("protonatedforNa", 1).toInt() == 0 ? protonatedforNacheckbox->setChecked(false) : protonatedforNacheckbox->setChecked(true);
+		settings.value("protonatedforK", 1).toInt() == 0 ? protonatedforKcheckbox->setChecked(false) : protonatedforKcheckbox->setChecked(true);
+
+		settings.value("enablefastpreprocessing", 1).toInt() == 0 ? enablefastpreprocessingcheckbox->setChecked(false) : enablefastpreprocessingcheckbox->setChecked(true);
 
 		brickdatabaseline->setText(settings.value("brickdatabase", "").toString());
 		maximumbricksincombinationbegin->setValue(settings.value("maximumbricksincombinationbegin", 1).toInt());
@@ -1543,6 +1729,11 @@ void cParametersWidget::saveSettings() {
 	settings.setValue("maximumrt", maximumrt->value());
 	settings.setValue("fwhm", fwhm->value());
 
+	removegibbspeakscheckbox->isChecked() ? settings.setValue("removegibbspeaks", 1) : settings.setValue("removegibbspeaks", 0);
+
+	lockmassenabled->isChecked() ? settings.setValue("enablelockmass", 1) : settings.setValue("enablelockmass", 0);
+	settings.setValue("lockmassvalue", lockmassvalue->value());
+
 	ratio54Fe56FeEnabled->isChecked() ? settings.setValue("enableratio54Fe56Fe", 1) : settings.setValue("enableratio54Fe56Fe", 0);
 
 	settings.setValue("minratio54Fe56Fe", minratio54Fe56Fe->value());
@@ -1577,6 +1768,18 @@ void cParametersWidget::saveSettings() {
 
 	settings.setValue("minratio68Zn64Zn", minratio68Zn64Zn->value());
 	settings.setValue("maxratio68Zn64Zn", maxratio68Zn64Zn->value());
+
+	ratio13C12CEnabled->isChecked() ? settings.setValue("enableratio13C12C", 1) : settings.setValue("enableratio13C12C", 0);
+
+	settings.setValue("minratio13C12C", minratio13C12C->value());
+	settings.setValue("maxratio13C12C", maxratio13C12C->value());
+
+	falsepositive13Ccheckbox->isChecked() ? settings.setValue("falsepositive13C", 1) : settings.setValue("falsepositive13C", 0);
+
+	protonatedforNacheckbox->isChecked() ? settings.setValue("protonatedforNa", 1) : settings.setValue("protonatedforNa", 0);
+	protonatedforKcheckbox->isChecked() ? settings.setValue("protonatedforK", 1) : settings.setValue("protonatedforK", 0);
+
+	enablefastpreprocessingcheckbox->isChecked() ? settings.setValue("enablefastpreprocessing", 1) : settings.setValue("enablefastpreprocessing", 0);
 
 	settings.setValue("brickdatabase", brickdatabaseline->text());
 	settings.setValue("maximumbricksincombinationbegin", maximumbricksincombinationbegin->value());
@@ -2110,6 +2313,11 @@ bool cParametersWidget::updateParameters() {
 	parameters.maximumrt = maximumrt->value();
 	parameters.fwhm = fwhm->value();
 
+	parameters.removegibbspeaks = removegibbspeakscheckbox->isChecked();
+
+	parameters.enablelockmass = lockmassenabled->isChecked();
+	parameters.lockmassvalue = lockmassvalue->value();
+
 	parameters.enableratio54Fe56Fe = ratio54Fe56FeEnabled->isChecked();
 
 	parameters.minratio54Fe56Fe = minratio54Fe56Fe->value();
@@ -2144,6 +2352,18 @@ bool cParametersWidget::updateParameters() {
 
 	parameters.minratio68Zn64Zn = minratio68Zn64Zn->value();
 	parameters.maxratio68Zn64Zn = maxratio68Zn64Zn->value();
+
+	parameters.enableratio13C12C = ratio13C12CEnabled->isChecked();
+
+	parameters.minratio13C12C = minratio13C12C->value();
+	parameters.maxratio13C12C = maxratio13C12C->value();
+
+	parameters.falsepositive13C = falsepositive13Ccheckbox->isChecked();
+
+	parameters.protonatedforNa = protonatedforNacheckbox->isChecked();
+	parameters.protonatedforK = protonatedforKcheckbox->isChecked();
+
+	parameters.enablefastpreprocessing = enablefastpreprocessingcheckbox->isChecked();
 
 	parameters.bricksdatabasefilename = brickdatabaseline->text().toStdString();
 	parameters.maximumbricksincombinationbegin = maximumbricksincombinationbegin->value();
@@ -2309,6 +2529,11 @@ void cParametersWidget::restoreParameters() {
 	maximumrt->setValue(parameters.maximumrt);
 	fwhm->setValue(parameters.fwhm);
 
+	removegibbspeakscheckbox->setChecked(parameters.removegibbspeaks);
+
+	lockmassenabled->setChecked(parameters.enablelockmass);
+	lockmassvalue->setValue(parameters.lockmassvalue);
+
 	ratio54Fe56FeEnabled->setChecked(parameters.enableratio54Fe56Fe);
 
 	minratio54Fe56Fe->setValue(parameters.minratio54Fe56Fe);
@@ -2343,6 +2568,18 @@ void cParametersWidget::restoreParameters() {
 
 	minratio68Zn64Zn->setValue(parameters.minratio68Zn64Zn);
 	maxratio68Zn64Zn->setValue(parameters.maxratio68Zn64Zn);
+
+	ratio13C12CEnabled->setChecked(parameters.enableratio13C12C);
+
+	minratio13C12C->setValue(parameters.minratio13C12C);
+	maxratio13C12C->setValue(parameters.maxratio13C12C);
+
+	falsepositive13Ccheckbox->setChecked(parameters.falsepositive13C);
+
+	protonatedforNacheckbox->setChecked(parameters.protonatedforNa);
+	protonatedforKcheckbox->setChecked(parameters.protonatedforK);
+
+	enablefastpreprocessingcheckbox->setChecked(parameters.enablefastpreprocessing);
 
 	brickdatabaseline->setText(parameters.bricksdatabasefilename.c_str());
 	maximumbricksincombinationbegin->setValue(parameters.maximumbricksincombinationbegin);
@@ -2667,6 +2904,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			minimumrt->setDisabled(true);
 			maximumrt->setDisabled(true);
 			fwhm->setDisabled(false);
+			removegibbspeakscheckbox->setDisabled(false);
+
+			lockmassenabled->setDisabled(true);
+			lockmassvalue->setDisabled(true);
 
 			ratio54Fe56FeEnabled->setDisabled(true);
 			minratio54Fe56Fe->setDisabled(true);
@@ -2695,6 +2936,17 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			ratio68Zn64ZnEnabled->setDisabled(true);
 			minratio68Zn64Zn->setDisabled(true);
 			maxratio68Zn64Zn->setDisabled(true);
+
+			ratio13C12CEnabled->setDisabled(true);
+			minratio13C12C->setDisabled(true);
+			maxratio13C12C->setDisabled(true);
+
+			falsepositive13Ccheckbox->setDisabled(true);
+
+			protonatedforNacheckbox->setDisabled(true);
+			protonatedforKcheckbox->setDisabled(true);
+
+			enablefastpreprocessingcheckbox->setDisabled(true);
 
 			brickdatabaseline->setDisabled(false);
 			brickdatabasebutton->setDisabled(false);
@@ -2760,6 +3012,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				minimumrt->setHidden(true);
 				maximumrt->setHidden(true);
 
+				lockmasslabel->setHidden(true);
+				lockmassenabled->setHidden(true);
+				lockmassvalue->setHidden(true);
+
 				//ratio54Fe56FeLabel->setHidden(true);
 				//ratio54Fe56FeEnabled->setHidden(true);
 				//minratio54Fe56Fe->setHidden(true);
@@ -2794,6 +3050,14 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				//ratio68Zn64ZnEnabled->setHidden(true);
 				//minratio68Zn64Zn->setHidden(true);
 				//maxratio68Zn64Zn->setHidden(true);
+
+				//ratio13C12CLabel->setHidden(true);
+				//ratio13C12CEnabled->setHidden(true);
+				//minratio13C12C->setHidden(true);
+				//maxratio13C12C->setHidden(true);
+
+				//enablefastpreprocessinglabel->setHidden(true);
+				//enablefastpreprocessingcheckbox->setHidden(true);
 
 				maximumbricksincombinatiolabel->setHidden(false);
 				maximumbricksincombinationbegin->setHidden(false);
@@ -2875,6 +3139,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			minimumrt->setDisabled(true);
 			maximumrt->setDisabled(true);
 			fwhm->setDisabled(false);
+			removegibbspeakscheckbox->setDisabled(false);
+
+			lockmassenabled->setDisabled(true);
+			lockmassvalue->setDisabled(true);
 
 			ratio54Fe56FeEnabled->setDisabled(true);
 			minratio54Fe56Fe->setDisabled(true);
@@ -2903,6 +3171,17 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			ratio68Zn64ZnEnabled->setDisabled(true);
 			minratio68Zn64Zn->setDisabled(true);
 			maxratio68Zn64Zn->setDisabled(true);
+
+			ratio13C12CEnabled->setDisabled(true);
+			minratio13C12C->setDisabled(true);
+			maxratio13C12C->setDisabled(true);
+
+			falsepositive13Ccheckbox->setDisabled(true);
+
+			protonatedforNacheckbox->setDisabled(true);
+			protonatedforKcheckbox->setDisabled(true);
+
+			enablefastpreprocessingcheckbox->setDisabled(true);
 
 			brickdatabaseline->setDisabled(false);
 			brickdatabasebutton->setDisabled(false);
@@ -2968,6 +3247,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				minimumrt->setHidden(true);
 				maximumrt->setHidden(true);
 
+				lockmasslabel->setHidden(true);
+				lockmassenabled->setHidden(true);
+				lockmassvalue->setHidden(true);
+
 				//ratio54Fe56FeLabel->setHidden(true);
 				//ratio54Fe56FeEnabled->setHidden(true);
 				//minratio54Fe56Fe->setHidden(true);
@@ -3002,6 +3285,14 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				//ratio68Zn64ZnEnabled->setHidden(true);
 				//minratio68Zn64Zn->setHidden(true);
 				//maxratio68Zn64Zn->setHidden(true);
+
+				//ratio13C12CLabel->setHidden(true);
+				//ratio13C12CEnabled->setHidden(true);
+				//minratio13C12C->setHidden(true);
+				//maxratio13C12C->setHidden(true);
+
+				//enablefastpreprocessinglabel->setHidden(true);
+				//enablefastpreprocessingcheckbox->setHidden(true);
 
 				maximumbricksincombinatiolabel->setHidden(true);
 				maximumbricksincombinationbegin->setHidden(true);
@@ -3083,6 +3374,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			minimumrt->setDisabled(true);
 			maximumrt->setDisabled(true);
 			fwhm->setDisabled(false);
+			removegibbspeakscheckbox->setDisabled(false);
+
+			lockmassenabled->setDisabled(true);
+			lockmassvalue->setDisabled(true);
 
 			ratio54Fe56FeEnabled->setDisabled(true);
 			minratio54Fe56Fe->setDisabled(true);
@@ -3111,6 +3406,17 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			ratio68Zn64ZnEnabled->setDisabled(true);
 			minratio68Zn64Zn->setDisabled(true);
 			maxratio68Zn64Zn->setDisabled(true);
+
+			ratio13C12CEnabled->setDisabled(true);
+			minratio13C12C->setDisabled(true);
+			maxratio13C12C->setDisabled(true);
+
+			falsepositive13Ccheckbox->setDisabled(true);
+
+			protonatedforNacheckbox->setDisabled(true);
+			protonatedforKcheckbox->setDisabled(true);
+
+			enablefastpreprocessingcheckbox->setDisabled(true);
 
 			brickdatabaseline->setDisabled(false);
 			brickdatabasebutton->setDisabled(false);
@@ -3176,6 +3482,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				minimumrt->setHidden(true);
 				maximumrt->setHidden(true);
 
+				lockmasslabel->setHidden(true);
+				lockmassenabled->setHidden(true);
+				lockmassvalue->setHidden(true);
+
 				//ratio54Fe56FeLabel->setHidden(true);
 				//ratio54Fe56FeEnabled->setHidden(true);
 				//minratio54Fe56Fe->setHidden(true);
@@ -3210,6 +3520,14 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				//ratio68Zn64ZnEnabled->setHidden(true);
 				//minratio68Zn64Zn->setHidden(true);
 				//maxratio68Zn64Zn->setHidden(true);
+
+				//ratio13C12CLabel->setHidden(true);
+				//ratio13C12CEnabled->setHidden(true);
+				//minratio13C12C->setHidden(true);
+				//maxratio13C12C->setHidden(true);
+
+				//enablefastpreprocessinglabel->setHidden(true);
+				//enablefastpreprocessingcheckbox->setHidden(true);
 
 				maximumbricksincombinatiolabel->setHidden(true);
 				maximumbricksincombinationbegin->setHidden(true);
@@ -3291,6 +3609,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			minimumrt->setDisabled(false);
 			maximumrt->setDisabled(false);
 			fwhm->setDisabled(false);
+			removegibbspeakscheckbox->setDisabled(false);
+
+			lockmassenabled->setDisabled(false);
+			lockmassvalue->setDisabled(false);
 
 			ratio54Fe56FeEnabled->setDisabled(false);
 			minratio54Fe56Fe->setDisabled(false);
@@ -3319,6 +3641,17 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			ratio68Zn64ZnEnabled->setDisabled(false);
 			minratio68Zn64Zn->setDisabled(false);
 			maxratio68Zn64Zn->setDisabled(false);
+
+			ratio13C12CEnabled->setDisabled(true);
+			minratio13C12C->setDisabled(true);
+			maxratio13C12C->setDisabled(true);
+
+			falsepositive13Ccheckbox->setDisabled(true);
+
+			protonatedforNacheckbox->setDisabled(true);
+			protonatedforKcheckbox->setDisabled(true);
+
+			enablefastpreprocessingcheckbox->setDisabled(true);
 
 			brickdatabaseline->setDisabled(true);
 			brickdatabasebutton->setDisabled(true);
@@ -3402,6 +3735,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				minimumrt->setHidden(false);
 				maximumrt->setHidden(false);
 
+				lockmasslabel->setHidden(false);
+				lockmassenabled->setHidden(false);
+				lockmassvalue->setHidden(false);
+
 				//ratio54Fe56FeLabel->setHidden(false);
 				//ratio54Fe56FeEnabled->setHidden(false);
 				//minratio54Fe56Fe->setHidden(false);
@@ -3436,6 +3773,14 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				//ratio68Zn64ZnEnabled->setHidden(false);
 				//minratio68Zn64Zn->setHidden(false);
 				//maxratio68Zn64Zn->setHidden(false);
+
+				//ratio13C12CLabel->setHidden(true);
+				//ratio13C12CEnabled->setHidden(true);
+				//minratio13C12C->setHidden(true);
+				//maxratio13C12C->setHidden(true);
+
+				//enablefastpreprocessinglabel->setHidden(true);
+				//enablefastpreprocessingcheckbox->setHidden(true);
 
 				maximumbricksincombinatiolabel->setHidden(true);
 				maximumbricksincombinationbegin->setHidden(true);
@@ -3517,6 +3862,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			minimumrt->setDisabled(false);
 			maximumrt->setDisabled(false);
 			fwhm->setDisabled(false);
+			removegibbspeakscheckbox->setDisabled(false);
+
+			lockmassenabled->setDisabled(false);
+			lockmassvalue->setDisabled(false);
 
 			ratio54Fe56FeEnabled->setDisabled(false);
 			minratio54Fe56Fe->setDisabled(false);
@@ -3545,6 +3894,17 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 			ratio68Zn64ZnEnabled->setDisabled(false);
 			minratio68Zn64Zn->setDisabled(false);
 			maxratio68Zn64Zn->setDisabled(false);
+
+			ratio13C12CEnabled->setDisabled(false);
+			minratio13C12C->setDisabled(false);
+			maxratio13C12C->setDisabled(false);
+
+			falsepositive13Ccheckbox->setDisabled(false);
+
+			protonatedforNacheckbox->setDisabled(false);
+			protonatedforKcheckbox->setDisabled(false);
+
+			enablefastpreprocessingcheckbox->setDisabled(false);
 
 			brickdatabaseline->setDisabled(true);
 			brickdatabasebutton->setDisabled(true);
@@ -3628,6 +3988,10 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				minimumrt->setHidden(false);
 				maximumrt->setHidden(false);
 
+				lockmasslabel->setHidden(false);
+				lockmassenabled->setHidden(false);
+				lockmassvalue->setHidden(false);
+
 				//ratio54Fe56FeLabel->setHidden(false);
 				//ratio54Fe56FeEnabled->setHidden(false);
 				//minratio54Fe56Fe->setHidden(false);
@@ -3662,6 +4026,14 @@ void cParametersWidget::updateSettingsWhenModeChanged(int index) {
 				//ratio68Zn64ZnEnabled->setHidden(false);
 				//minratio68Zn64Zn->setHidden(false);
 				//maxratio68Zn64Zn->setHidden(false);
+
+				//ratio13C12CLabel->setHidden(false);
+				//ratio13C12CEnabled->setHidden(false);
+				//minratio13C12C->setHidden(false);
+				//maxratio13C12C->setHidden(false);
+
+				//enablefastpreprocessinglabel->setHidden(false);
+				//enablefastpreprocessingcheckbox->setHidden(false);
 
 				maximumbricksincombinatiolabel->setHidden(true);
 				maximumbricksincombinationbegin->setHidden(true);

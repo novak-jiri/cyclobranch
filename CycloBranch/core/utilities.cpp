@@ -4,7 +4,7 @@
 
 
 QString appname = "CycloBranch";
-QString appversion = "v. 2.1.35 (64-bit)";
+QString appversion = "v. 3.0.0 (64-bit)";
 
 QString lastcompatibleappversion = "v. 2.0.8 (64-bit)";
 
@@ -18,147 +18,9 @@ QString lastcompatibleappversion = "v. 2.0.8 (64-bit)";
 #endif
 
 
-void storeIntVector(vector<int>& v, ofstream& os) {
-	int size = (int)v.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)v.size(); i++) {
-		os.write((char *)&(v[i]), sizeof(int));
-	}
-}
+QString pubchempugrest = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/";
 
-
-void loadIntVector(vector<int>& v, ifstream& is) {
-	int size;
-	is.read((char *)&size, sizeof(int));
-	v.resize(size);
-	for (int i = 0; i < (int)v.size(); i++) {
-		is.read((char *)&(v[i]), sizeof(int));
-	}
-}
-
-
-void storeDoubleVector(vector<double>& v, ofstream& os) {
-	int size = (int)v.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)v.size(); i++) {
-		os.write((char *)&(v[i]), sizeof(double));
-	}
-}
-
-
-void loadDoubleVector(vector<double>& v, ifstream& is) {
-	int size;
-	is.read((char *)&size, sizeof(int));
-	v.resize(size);
-	for (int i = 0; i < (int)v.size(); i++) {
-		is.read((char *)&(v[i]), sizeof(double));
-	}
-}
-
-
-void storeString(string& s, ofstream& os) {
-	int size = (int)s.size();
-	os.write((char *)&size, sizeof(int));
-	os.write(s.c_str(), size);
-}
-
-
-void loadString(string& s, ifstream& is) {
-	int size;
-	is.read((char *)&size, sizeof(int));
-	s.resize(size);
-	is.read(&s[0], size);
-}
-
-
-void storeStringVector(vector<string>& v, ofstream& os) {
-	int size = (int)v.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)v.size(); i++) {
-		storeString(v[i], os);
-	}
-}
-
-
-void loadStringVector(vector<string>& v, ifstream& is) {
-	int size;
-	is.read((char *)&size, sizeof(int));
-	v.resize(size);
-	for (int i = 0; i < (int)v.size(); i++) {
-		loadString(v[i], is);
-	}
-}
-
-
-void storeStringIntMap(map<string, int>& map, ofstream& os) {
-	int size;
-	string s;
-
-	size = (int)map.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = map.begin(); it != map.end(); ++it) {
-		s = it->first;
-		storeString(s, os);
-		os.write((char *)&it->second, sizeof(int));
-	}
-}
-
-
-void loadStringIntMap(map<string, int>& map, ifstream& is) {
-	int size, value;
-	string s;
-
-	is.read((char *)&size, sizeof(int));
-	map.clear();
-	for (int i = 0; i < size; i++) {
-		loadString(s, is);
-		is.read((char *)&value, sizeof(int));
-		map[s] = value;
-	}
-}
-
-
-void storeStringIntMapVector(vector< map<string, int> >& vector, ofstream& os) {
-	int size = (int)vector.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)vector.size(); i++) {
-		storeStringIntMap(vector[i], os);
-	}
-}
-
-
-void loadStringIntMapVector(vector< map<string, int> >& vector, ifstream& is) {
-	int size;
-	is.read((char *)&size, sizeof(int));
-	vector.resize(size);
-	for (int i = 0; i < (int)vector.size(); i++) {
-		loadStringIntMap(vector[i], is);
-	}
-}
-
-
-void storeIntStringMap(map<int, string>& map, ofstream& os) {
-	int size = (int)map.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = map.begin(); it != map.end(); ++it) {
-		os.write((char *)&it->first, sizeof(int));
-		storeString(it->second, os);
-	}
-}
-
-
-void loadIntStringMap(map<int, string>& map, ifstream& is) {
-	int size, value;
-	string s;
-
-	is.read((char *)&size, sizeof(int));
-	map.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&value, sizeof(int));
-		loadString(s, is);
-		map[value] = s;
-	}
-}
+QString pubchemrdfrest = "https://pubchem.ncbi.nlm.nih.gov/rest/rdf/query";
 
 
 void convertStringIntUnorderedMapToStringVector(unordered_map<string, int>& map, vector<string>& vector) {
@@ -752,3 +614,72 @@ string fixLabelCharge(string& str, int sourcecharge, int targetcharge) {
 	return newlabel;
 }
 
+
+unsigned long long getNumberOfCombinationsWithRepetitions(int blocks, int combinedblocks) {
+	unsigned long long top = 1;
+	unsigned long long bottom = 1;
+
+	if (combinedblocks >= blocks) {
+		for (int i = combinedblocks; i > combinedblocks - blocks + 1; i--) {
+			top = top * (blocks + i - 1);
+			bottom = bottom * (combinedblocks - i + 1);
+		}
+	}
+	else {
+		// may overflow
+		for (int i = 1; i <= combinedblocks; i++) {
+			top = top * (blocks + i - 1);
+			bottom = bottom * i;
+		}
+	}
+
+	if (bottom == 0) {
+		return 0;
+	}
+
+	return top / bottom;
+}
+
+
+string addOnesToFormula(string formula) {
+	string tmpformula;
+	size_t fsize = formula.size();
+	for (size_t i = 0; i < fsize; i++) {
+		tmpformula += formula[i];
+		if (((formula[i] >= 'A') && (formula[i] <= 'Z')) || ((formula[i] >= 'a') && (formula[i] <= 'z'))) {
+			if ((i == fsize - 1) || ((i < fsize - 1) && (formula[i + 1] >= 'A') && (formula[i + 1] <= 'Z'))) {
+				tmpformula += "1";
+			}
+		}
+	}
+	return tmpformula;
+}
+
+
+string removeOnesFromFormula(string formula, string prefix) {
+	string tmpformula;
+	size_t fsize = formula.size();
+	for (size_t i = 0; i < fsize; i++) {
+		if ((formula[i] >= '0') && (formula[i] <= '9')) {
+			// solve N1O1 problem
+			if ((i > 0) && (formula[i] == '1') && ((formula[i - 1] < '0') || (formula[i - 1] > '9')) && ((i == fsize - 1) || ((i < fsize - 1) && ((formula[i + 1] < '0') || (formula[i + 1] > '9'))))) {
+				continue;
+			}
+			tmpformula += prefix;
+		}
+		tmpformula += formula[i];
+	}
+
+	return tmpformula;
+}
+
+
+string trimspaces(string& str) {
+	size_t start = str.find_first_not_of(" ");
+	if (start == string::npos) {
+		return "";
+	}
+
+	size_t end = str.find_last_not_of(" ");
+	return str.substr(start, end - start + 1);
+}

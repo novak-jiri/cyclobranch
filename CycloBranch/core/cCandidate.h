@@ -478,14 +478,72 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		os.write((char *)&startmodifID, sizeof(int));
+		os.write((char *)&endmodifID, sizeof(int));
+		os.write((char *)&middlemodifID, sizeof(int));
+		os.write((char *)&branchstart, sizeof(int));
+		os.write((char *)&branchend, sizeof(int));
+
+		size = (int)path.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)path.size(); i++) {
+			path[i].store(os);
+		}
+
+		os.write((char *)&startiontype, sizeof(eFragmentIonType));
+		storeString(name, os);
+		summary.store(os);
+		storeStringVector(composition, os);
+		storeString(internalcomposition, os);
+
+		os.write((char *)&numberofinternalbricks, sizeof(int));
+
+		storeString(realpeptidename, os);
+		storeString(acronympeptidename, os);
+		storeStringVector(acronyms, os);
+		storeStringVector(backboneacronyms, os);
+		storeStringVector(branchacronyms, os);
+		storeString(stringpath, os);
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		int size;
+
+		is.read((char *)&startmodifID, sizeof(int));
+		is.read((char *)&endmodifID, sizeof(int));
+		is.read((char *)&middlemodifID, sizeof(int));
+		is.read((char *)&branchstart, sizeof(int));
+		is.read((char *)&branchend, sizeof(int));
+
+		is.read((char *)&size, sizeof(int));
+		path.resize(size);
+		for (int i = 0; i < (int)path.size(); i++) {
+			path[i].load(is);
+		}
+
+		is.read((char *)&startiontype, sizeof(eFragmentIonType));
+		loadString(name, is);
+		summary.load(is);
+		loadStringVector(composition, is);
+		loadString(internalcomposition, is);
+
+		is.read((char *)&numberofinternalbricks, sizeof(int));
+
+		loadString(realpeptidename, is);
+		loadString(acronympeptidename, is);
+		loadStringVector(acronyms, is);
+		loadStringVector(backboneacronyms, is);
+		loadStringVector(branchacronyms, is);
+		loadString(stringpath, is);
+	}
 
 
 	/**

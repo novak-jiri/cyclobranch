@@ -6,6 +6,7 @@
 
 #include "gui/cMainThread.h"
 #include "core/cSummaryFormula.h"
+#include "parallel/cFormulaGeneratorThreadMS1.h"
 
 
 bool checkSeniorRules(vector<int>& combarray, vector<int>& valences, int maxcomponents) {
@@ -465,6 +466,10 @@ void cParameters::clear() {
 	minimumrt = 0;
 	maximumrt = 0;
 	fwhm = 0.05;
+	removegibbspeaks = true;
+
+	enablelockmass = false;
+	lockmassvalue = 922.009817;
 
 	enableratio54Fe56Fe = true;
 	minratio54Fe56Fe = 0.01;
@@ -493,6 +498,17 @@ void cParameters::clear() {
 	enableratio68Zn64Zn = true;
 	minratio68Zn64Zn = 0;
 	maxratio68Zn64Zn = 0.5;
+
+	enableratio13C12C = true;
+	minratio13C12C = 0;
+	maxratio13C12C = 1.0;
+
+	falsepositive13C = true;
+
+	protonatedforNa = true;
+	protonatedforK = true;
+
+	enablefastpreprocessing = true;
 
 	bricksdatabasefilename = "";
 	bricksdatabase.clear();
@@ -576,6 +592,8 @@ void cParameters::clear() {
 	peakidtodesc.clear();
 	isotopeformulaidtodesc.clear();
 	pchemresults.clear();
+	wikidataresults.clear();
+	airesults.clear();
 
 	defaultmaxx = 1;
 	defaultmaxy = 1;
@@ -719,7 +737,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 								errormessage = "The file cannot be converted.\n";
 								errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 								errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-								errormessage += "Do you have FileConverter installed (OpenMS 2.x must be installed) ?\n";
+								errormessage += "Do you have FileConverter installed (OpenMS 3.1 must be installed) ?\n";
 								errormessage += "Do you have 'any2mzml.sh' file located in '" + installdir.toStdString() + "External/linux' folder ?\n";
 								errormessage += "Is the file 'any2mzml.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/linux/any2mzml.sh) ? \n";
 							}
@@ -731,7 +749,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage = "The file cannot be converted.\n";
 									errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-									errormessage += "Do you have FileConverter installed (OpenMS 2.x must be installed) ?\n";
+									errormessage += "Do you have FileConverter installed (OpenMS 3.1 must be installed) ?\n";
 									errormessage += "Do you have 'any2mzml.sh' file located in '" + installdir.toStdString() + "External/macosx' folder ?\n";
 									errormessage += "Is the file 'any2mzml.sh' executable ? \n";
 								}
@@ -742,8 +760,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage = "The file cannot be converted.\n";
 									errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-									errormessage += "Do you have FileConverter installed (OpenMS 2.x must be installed) ?\n";
-									errormessage += "Do you have a path to FileConverter in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+									errormessage += "Do you have FileConverter installed (OpenMS 3.1 must be installed) ?\n";
+									errormessage += "Do you have a path to FileConverter in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 									errormessage += "Do you have 'any2mzml.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 								}
 							#endif
@@ -840,7 +858,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									peakliststream.open(mzmlname);
 								}
 							}
-							else {
+
+							if (linebafprocessing == 1) {
 								linespectramgfname = peaklistfilenames[h] + ".mgf";
 
 								peakliststream.open(linespectramgfname, ifstream::binary);
@@ -928,6 +947,107 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 								}
 							}
 
+							if (linebafprocessing == 2) {
+								linespectramgfname = peaklistfilenames[h] + ".mgf";
+
+								peakliststream.open(linespectramgfname, ifstream::binary);
+								good = peakliststream.good();
+
+								string endstr;
+								if (good) {
+									peakliststream.seekg(0, ios::end);
+									unsigned long long spos = (unsigned long long)peakliststream.tellg();
+									if (spos > 12) {
+										spos -= 12;
+										peakliststream.seekg(spos, ios::beg);
+									}
+
+									char c;
+									while (peakliststream.good()) {
+										peakliststream.get(c);
+										endstr += c;
+									}
+								}
+
+								peakliststream.close();
+								peakliststream.clear();
+
+								if (endstr.find("END IONS") != string::npos) {
+									*os << "The previously converted centroid spectra were found." << endl;
+									*os << "The following file was used: " << linespectramgfname << endl;
+								}
+								else {
+									*os << "centroid spectra ... ";
+
+									if (!QFile(peaklistfilenames[h].c_str()).exists()) {
+										error = true;
+										errormessage = "The file '" + peaklistfilenames[h] + "' does not exist.\n";
+									}
+									else {
+										QString command = "External\\windows\\baf\\linespectrum.exe";
+										QString param = peaklistfilenames[h].c_str();
+
+										QStringList params;
+										params << param;
+
+										if ((mode == dereplication) || (mode == compoundsearch)) {
+											params << "0";
+										}
+										else {
+											params << "1";
+										}
+
+										QProcess convert;
+
+										bool useprocess = true;
+										if (useprocess) {
+											convert.start(command, params);
+
+											if (!convert.waitForStarted(-1)) {
+												error = true;
+											}
+
+											if (!error) {
+												convert.closeWriteChannel();
+												if (!convert.waitForFinished(-1)) {
+													error = true;
+												}
+											}
+										}
+										else {
+											string tmps = command.toStdString().c_str();
+											tmps += " \"";
+											tmps += param.toStdString().c_str();
+
+											if ((mode == dereplication) || (mode == compoundsearch)) {
+												tmps += "\" 0";
+											}
+											else {
+												tmps += "\" 1";
+											}
+
+											if (system(tmps.c_str()) != 0) {
+												error = true;
+											}
+										}
+
+										if (error) {
+											errormessage += "\n\nDoes the file '" + peaklistfilenames[h] + "' exist ?\n";
+											errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
+											errormessage += "Do you have 'linespectrum.exe' file located in the 'External/windows/baf' folder ?\n";
+										}
+									}
+
+									if (!error) {
+										*os << "ok" << endl;
+									}
+								}
+
+								if (!error) {
+									peakliststream.open(linespectramgfname);
+								}
+							}
+
 							if (!error && useprofiledata && convertprofiledata) {
 								*os << "profile spectra ... ";
 
@@ -968,8 +1088,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 								errormessage += "Is the file '" + peaklistfilenames[h] + "' opened elsewhere ?\n";
 								errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 								errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-								errormessage += "Do you have msconvert.exe installed (OpenMS 2.x including ProteoWizard must be installed) ?\n";
-								errormessage += "Do you have a path to msconvert.exe in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/share/OpenMS/THIRDPARTY/pwiz-bin') ?\n";
+								errormessage += "Do you have msconvert.exe installed (OpenMS 3.1 including ProteoWizard must be installed) ?\n";
+								errormessage += "Do you have a path to msconvert.exe in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/share/OpenMS/THIRDPARTY/pwiz-bin') ?\n";
 								errormessage += "Do you have 'raw2mzmlpeaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 							}
 
@@ -981,8 +1101,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Is the file '" + peaklistfilenames[h] + "' opened elsewhere ?\n";
 									errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-									errormessage += "Do you have msconvert.exe installed (OpenMS 2.x including ProteoWizard must be installed) ?\n";
-									errormessage += "Do you have a path to msconvert.exe in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/share/OpenMS/THIRDPARTY/pwiz-bin') ?\n";
+									errormessage += "Do you have msconvert.exe installed (OpenMS 3.1 including ProteoWizard must be installed) ?\n";
+									errormessage += "Do you have a path to msconvert.exe in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/share/OpenMS/THIRDPARTY/pwiz-bin') ?\n";
 									errormessage += "Do you have 'raw2mzml.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 								}
 							}
@@ -1135,16 +1255,25 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 					else {
 						errormessage = "Cannot open the file '" + peaklistfilenames[h] + "'.";
 						if (peaklistfileformats[h] == baf) {
-							if (linebafprocessing == 0) {
-								errormessage += "\n\nDo you have Bruker Daltonik's CompassXport installed ?\n";
-								errormessage += "Do you have path to the CompassXport.exe in your PATH variable ?\n";
-							}
-							else {
-								errormessage += "\n\nDoes the file '" + peaklistfilenames[h] + "' exist ?\n";
-								errormessage += "Do you have Bruker Daltonik's CompassXtract installed ?\n";
-								//errormessage += "Do you have path to the CompassXtract.exe in your PATH variable ?\n";
-								errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
-								errormessage += "Do you have 'linespectrumreader.exe' file located in the 'External/windows' folder ?\n";
+							switch (linebafprocessing) {
+								case 0:
+									errormessage += "\n\nDo you have Bruker Daltonik's CompassXport installed ?\n";
+									errormessage += "Do you have path to the CompassXport.exe in your PATH variable ?\n";
+									break;
+								case 1:
+									errormessage += "\n\nDoes the file '" + peaklistfilenames[h] + "' exist ?\n";
+									errormessage += "Do you have Bruker Daltonik's CompassXtract installed ?\n";
+									//errormessage += "Do you have path to the CompassXtract.exe in your PATH variable ?\n";
+									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
+									errormessage += "Do you have 'linespectrumreader.exe' file located in the 'External/windows' folder ?\n";
+									break;
+								case 2:
+									errormessage += "\n\nDoes the file '" + peaklistfilenames[h] + "' exist ?\n";
+									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
+									errormessage += "Do you have 'linespectrum.exe' file located in the 'External/windows/baf' folder ?\n";
+									break;
+								default:
+									break;
 							}
 						}
 					}
@@ -1170,7 +1299,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Does the file '" + mzmlname + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + mzmlname + "' writable ?\n";
 									errormessage += "Do you have enough space on your hard drive ?\n";
-									errormessage += "Do you have OpenMS 2.x installed ?\n";
+									errormessage += "Do you have OpenMS 3.1 installed ?\n";
 									errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/linux' folder ?\n";
 									errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/linux/raw2peaks.sh) ? \n";
 								#else
@@ -1179,7 +1308,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + mzmlname + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + mzmlname + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
 										errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/macosx' folder ?\n";
 										errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/macosx/raw2peaks.sh) ? \n";
 									#else		
@@ -1187,8 +1316,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + mzmlname + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + mzmlname + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
-										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
+										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 										errormessage += "Do you have 'raw2peaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 									#endif
 								#endif
@@ -1204,15 +1333,22 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 							#endif
 							*/
 							#if OS_TYPE == WIN
-								if (linebafprocessing == 0) {
-									errtype = peaklistseriesvector[h].loadFromMZMLStream(mzmlname, peakliststream, fwhm, mode, os, terminatecomputation);
-									if (errtype == -1) {
-										error = true;
-										errormessage = "Aborted by user.\n";
-									}
-								}
-								else {
-									peaklistseriesvector[h].loadFromMGFStream(peakliststream, 1);
+								switch (linebafprocessing) {
+									case 0:
+										errtype = peaklistseriesvector[h].loadFromMZMLStream(mzmlname, peakliststream, fwhm, mode, os, terminatecomputation);
+										if (errtype == -1) {
+											error = true;
+											errormessage = "Aborted by user.\n";
+										}
+										break;
+									case 1:
+										peaklistseriesvector[h].loadFromMGFStream(peakliststream, 1);
+										break;
+									case 2:
+										peaklistseriesvector[h].loadFromMGFStream(peakliststream, 1);
+										break;
+									default:
+										break;
 								}
 							#endif
 							break;
@@ -1229,8 +1365,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Does the file '" + mzmlname + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + mzmlname + "' writable ?\n";
 									errormessage += "Do you have enough space on your hard drive ?\n";
-									errormessage += "Do you have OpenMS 2.x installed ?\n";
-									errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+									errormessage += "Do you have OpenMS 3.1 installed ?\n";
+									errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 									errormessage += "Do you have 'raw2peaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 								}
 							#endif
@@ -1279,8 +1415,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Does the folder '" + peaklistfilenames[h].substr(0, peaklistfilenames[h].length() - 4) + "' exist ?\n";
 									errormessage += "Is the directory '" + peaklistfilenames[h].substr(0, peaklistfilenames[h].length() - 4) + "' writable ?\n";
 									errormessage += "Do you have enough space on your hard drive ?\n";
-									errormessage += "Do you have OpenMS 2.x installed ?\n";
-									errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+									errormessage += "Do you have OpenMS 3.1 installed ?\n";
+									errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 									errormessage += "Do you have 'raw2peaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 								}
 							#endif
@@ -1298,7 +1434,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 									errormessage += "Do you have enough space on your hard drive ?\n";
-									errormessage += "Do you have OpenMS 2.x installed ?\n";
+									errormessage += "Do you have OpenMS 3.1 installed ?\n";
 									errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/linux' folder ?\n";
 									errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/linux/raw2peaks.sh) ? \n";
 								#else
@@ -1307,7 +1443,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
 										errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/macosx' folder ?\n";
 										errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/macosx/raw2peaks.sh) ? \n";
 									#else		
@@ -1315,8 +1451,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
-										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
+										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 										errormessage += "Do you have 'raw2peaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 									#endif
 								#endif
@@ -1335,7 +1471,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 									errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 									errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 									errormessage += "Do you have enough space on your hard drive ?\n";
-									errormessage += "Do you have OpenMS 2.x installed ?\n";
+									errormessage += "Do you have OpenMS 3.1 installed ?\n";
 									errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/linux' folder ?\n";
 									errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/linux/raw2peaks.sh) ? \n";
 								#else
@@ -1344,7 +1480,7 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
 										errormessage += "Do you have 'raw2peaks.sh' file located in '" + installdir.toStdString() + "External/macosx' folder ?\n";
 										errormessage += "Is the file 'raw2peaks.sh' executable (sudo chmod +x " + installdir.toStdString() + "External/macosx/raw2peaks.sh) ? \n";
 									#else		
@@ -1352,8 +1488,8 @@ int cParameters::checkAndPrepare(bool& terminatecomputation) {
 										errormessage += "Does the file '" + peaklistfilenames[h] + "' exist ?\n";
 										errormessage += "Is the directory with the file '" + peaklistfilenames[h] + "' writable ?\n";
 										errormessage += "Do you have enough space on your hard drive ?\n";
-										errormessage += "Do you have OpenMS 2.x installed ?\n";
-										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-2.3.0/bin') ?\n";
+										errormessage += "Do you have OpenMS 3.1 installed ?\n";
+										errormessage += "Do you have a path to OpenMS binaries folder in your PATH variable (e.g., 'C:/Program Files/OpenMS-3.1.0/bin') ?\n";
 										errormessage += "Do you have 'raw2peaks.bat' file located in the '" + appname.toStdString() + "/External/windows' folder ?\n";
 									#endif
 								#endif
@@ -1749,55 +1885,87 @@ string cParameters::printToString() {
 	s += "Minimum Retention Time: " + to_string(minimumrt) + "\n";
 	s += "Maximum Retention Time: " + to_string(maximumrt) + "\n";
 	s += "FWHM: " + to_string(fwhm) + "\n";
+	s += "Remove Gibbs Peaks: ";
+	s += removegibbspeaks ? "on" : "off";
+	s += "\n";
 
-	s += "Enable Ratio 54Fe/56Fe: ";
+	s += "Enable Lock Mass: ";
+	s += enablelockmass ? "on" : "off";
+	s += "\n";
+
+	s += "Lock Mass: " + to_string(lockmassvalue) + "\n";
+
+	s += "Enable Intensity Ratio 54Fe/56Fe: ";
 	s += enableratio54Fe56Fe ? "on" : "off";
 	s += "\n";
 
-	s += "Minimum Ratio 54Fe/56Fe: " + to_string(minratio54Fe56Fe) + "\n";
-	s += "Maximum Ratio 54Fe/56Fe: " + to_string(maxratio54Fe56Fe) + "\n";
+	s += "Minimum Intensity Ratio 54Fe/56Fe: " + to_string(minratio54Fe56Fe) + "\n";
+	s += "Maximum Intensity Ratio 54Fe/56Fe: " + to_string(maxratio54Fe56Fe) + "\n";
 
-	s += "Enable Ratio 60Ni/58Ni: ";
+	s += "Enable Intensity Ratio 60Ni/58Ni: ";
 	s += enableratio60Ni58Ni ? "on" : "off";
 	s += "\n";
 
-	s += "Minimum Ratio 60Ni/58Ni: " + to_string(minratio60Ni58Ni) + "\n";
-	s += "Maximum Ratio 60Ni/58Ni: " + to_string(maxratio60Ni58Ni) + "\n";
+	s += "Minimum Intensity Ratio 60Ni/58Ni: " + to_string(minratio60Ni58Ni) + "\n";
+	s += "Maximum Intensity Ratio 60Ni/58Ni: " + to_string(maxratio60Ni58Ni) + "\n";
 
-	//s += "Enable Ratio 62Ni/58Ni: ";
+	//s += "Enable Intensity Ratio 62Ni/58Ni: ";
 	//s += enableratio62Ni58Ni ? "on" : "off";
 	//s += "\n";
 
-	//s += "Minimum Ratio 62Ni/58Ni: " + to_string(minratio62Ni58Ni) + "\n";
-	//s += "Maximum Ratio 62Ni/58Ni: " + to_string(maxratio62Ni58Ni) + "\n";
+	//s += "Minimum Intensity Ratio 62Ni/58Ni: " + to_string(minratio62Ni58Ni) + "\n";
+	//s += "Maximum Intensity Ratio 62Ni/58Ni: " + to_string(maxratio62Ni58Ni) + "\n";
 	
-	s += "Enable Ratio 65Cu/63Cu: ";
+	s += "Enable Intensity Ratio 65Cu/63Cu: ";
 	s += enableratio65Cu63Cu ? "on" : "off";
 	s += "\n";
 
-	s += "Minimum Ratio 65Cu/63Cu: " + to_string(minratio65Cu63Cu) + "\n";
-	s += "Maximum Ratio 65Cu/63Cu: " + to_string(maxratio65Cu63Cu) + "\n";
+	s += "Minimum Intensity Ratio 65Cu/63Cu: " + to_string(minratio65Cu63Cu) + "\n";
+	s += "Maximum Intensity Ratio 65Cu/63Cu: " + to_string(maxratio65Cu63Cu) + "\n";
 
-	s += "Enable Ratio 66Zn/64Zn: ";
+	s += "Enable Intensity Ratio 66Zn/64Zn: ";
 	s += enableratio66Zn64Zn ? "on" : "off";
 	s += "\n";
 
-	s += "Minimum Ratio 66Zn/64Zn: " + to_string(minratio66Zn64Zn) + "\n";
-	s += "Maximum Ratio 66Zn/64Zn: " + to_string(maxratio66Zn64Zn) + "\n";
+	s += "Minimum Intensity Ratio 66Zn/64Zn: " + to_string(minratio66Zn64Zn) + "\n";
+	s += "Maximum Intensity Ratio 66Zn/64Zn: " + to_string(maxratio66Zn64Zn) + "\n";
 
-	//s += "Enable Ratio 67Zn/64Zn: ";
+	//s += "Enable Intensity Ratio 67Zn/64Zn: ";
 	//s += enableratio67Zn64Zn ? "on" : "off";
 	//s += "\n";
 
-	//s += "Minimum Ratio 67Zn/64Zn: " + to_string(minratio67Zn64Zn) + "\n";
-	//s += "Maximum Ratio 67Zn/64Zn: " + to_string(maxratio67Zn64Zn) + "\n";
+	//s += "Minimum Intensity Ratio 67Zn/64Zn: " + to_string(minratio67Zn64Zn) + "\n";
+	//s += "Maximum Intensity Ratio 67Zn/64Zn: " + to_string(maxratio67Zn64Zn) + "\n";
 
-	s += "Enable Ratio 68Zn/64Zn: ";
+	s += "Enable Intensity Ratio 68Zn/64Zn: ";
 	s += enableratio68Zn64Zn ? "on" : "off";
 	s += "\n";
 
-	s += "Minimum Ratio 68Zn/64Zn: " + to_string(minratio68Zn64Zn) + "\n";
-	s += "Maximum Ratio 68Zn/64Zn: " + to_string(maxratio68Zn64Zn) + "\n";
+	s += "Minimum Intensity Ratio 68Zn/64Zn: " + to_string(minratio68Zn64Zn) + "\n";
+	s += "Maximum Intensity Ratio 68Zn/64Zn: " + to_string(maxratio68Zn64Zn) + "\n";
+
+	s += "Check for 13C: ";
+	s += enableratio13C12C ? "on" : "off";
+	s += "\n";
+
+	//s += "Minimum 13C/12C m/z Difference: " + to_string(minratio13C12C) + "\n";
+	//s += "Maximum 13C/12C m/z Difference: " + to_string(maxratio13C12C) + "\n";
+
+	s += "Remove False-Positive Annotations of 13C: ";
+	s += falsepositive13C ? "on" : "off";
+	s += "\n";
+
+	s += "Remove False-Positive Annotations of Na: ";
+	s += protonatedforNa ? "on" : "off";
+	s += "\n";
+
+	s += "Remove False-Positive Annotations of K: ";
+	s += protonatedforK ? "on" : "off";
+	s += "\n";
+
+	s += "Enable Fast Preprocessing: ";
+	s += enablefastpreprocessing ? "on" : "off";
+	s += "\n";
 
 	s += "Building Blocks Database File: " + bricksdatabasefilename + "\n";
 	s += "Maximum Number of Combined Blocks (start, middle, end): " + to_string(maximumbricksincombinationbegin) + ", " + to_string(maximumbricksincombinationmiddle) + ", " + to_string(maximumbricksincombinationend) + "\n";
@@ -2432,21 +2600,12 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 	double sumofmasses;
 	double tmpmzdifference;
 	bool alloutofmz;
-	int featureshint;
-	int compoundshint;
-	bool hintend;
 
 	double minadd = 0;
 	//double maxadd = 0;
 
-	bool lcms;
-	bool rtavailable;
-
-	int kstart;
-	int kend;
-
 	if (os) {
-		*os << "Generating compounds... " << endl;
+		*os << "Generating compounds... ";
 	}
 
 	for (int i = 0; i < (int)originalelementsfortheoreticalspectra.size(); i++) {
@@ -2485,6 +2644,7 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 	elementsbrickdatabase.sortbyMass();
 
 	int carbonpos = -1;
+	int lim, tmplim;
 	//bool enablelimitfilter = false;
 	for (int i = 0; i < elementsbrickdatabase.size(); i++) {
 		countsofelements.push_back(0);
@@ -2493,11 +2653,41 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 		tmpstr = elementsbrickdatabase[i].getName();
 		if (tmpstr.rfind(':') != string::npos) {
 			tmpstr = tmpstr.substr(tmpstr.rfind(':') + 1);
-			limitsofelements.push_back(QVariant(tmpstr.c_str()).toInt());
+			lim = QVariant(tmpstr.c_str()).toInt();
+
+			if ((elementsbrickdatabase[i].getMass() > 0) && (maximummz > 0)) {
+				tmplim = maximummz / elementsbrickdatabase[i].getMass();
+				if ((tmplim < maximumcombinedelements) && (tmplim < lim)) {
+					limitsofelements.push_back(tmplim);
+					if (os) {
+						*os << endl << "Maximum number of " << elementsbrickdatabase[i].getSummary() << " was reduced to " << tmplim << ".";
+					}
+				}
+				else {
+					limitsofelements.push_back(lim);
+				}
+			}
+			else {
+				limitsofelements.push_back(lim);
+			}
 			//enablelimitfilter = true;
 		}
 		else {
-			limitsofelements.push_back(0);
+			if ((elementsbrickdatabase[i].getMass() > 0) && (maximummz > 0)) {
+				lim = maximummz / elementsbrickdatabase[i].getMass();
+				if (lim < maximumcombinedelements) {
+					limitsofelements.push_back(lim);
+					if (os) {
+						*os << endl << "Maximum number of " << elementsbrickdatabase[i].getSummary() << " was reduced to " << lim << ".";
+					}
+				}
+				else {
+					limitsofelements.push_back(0);
+				}
+			}
+			else {
+				limitsofelements.push_back(0);
+			}
 		}
 
 		tmpstr = elementsbrickdatabase[i].getSummary();
@@ -2568,6 +2758,12 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 		validvalences = true;
 	}
 
+	if (os) {
+		if (maximumnumberofthreads == 1) {
+			*os << endl;
+		}
+	}
+
 	vector<int> combarray;
 	for (int i = 0; i < maximumcombinedelements; i++) {
 		combarray.push_back(0);
@@ -2592,11 +2788,15 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 	vector<bool> ionsfortheoreticalspectraMS1hasNi;
 	vector<bool> ionsfortheoreticalspectraMS1hasCu;
 	vector<bool> ionsfortheoreticalspectraMS1hasZn;
+	vector<bool> ionsfortheoreticalspectraMS1hasNa;
+	vector<bool> ionsfortheoreticalspectraMS1hasK;
 
 	ionsfortheoreticalspectraMS1hasFe.resize(ionssize, false);
 	ionsfortheoreticalspectraMS1hasNi.resize(ionssize, false);
 	ionsfortheoreticalspectraMS1hasCu.resize(ionssize, false);
 	ionsfortheoreticalspectraMS1hasZn.resize(ionssize, false);
+	ionsfortheoreticalspectraMS1hasNa.resize(ionssize, false);
+	ionsfortheoreticalspectraMS1hasK.resize(ionssize, false);
 
 	for (size_t i = 0; i < ionssize; i++) {
 		if (ionsfortheoreticalspectraMS1[i].formula.find("Fe") != string::npos) {
@@ -2615,6 +2815,14 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 			ionsfortheoreticalspectraMS1hasZn[i] = true;
 		}
 
+		if (ionsfortheoreticalspectraMS1[i].formula.find("Na") != string::npos) {
+			ionsfortheoreticalspectraMS1hasNa[i] = true;
+		}
+
+		if (ionsfortheoreticalspectraMS1[i].formula.find("K") != string::npos) {
+			ionsfortheoreticalspectraMS1hasK[i] = true;
+		}
+
 		//cout << ionsfortheoreticalspectraMS1[i].formula << " " << ionsfortheoreticalspectraMS1hasFe[i] << " " << ionsfortheoreticalspectraMS1hasNi[i] << " " << ionsfortheoreticalspectraMS1hasCu[i] << " " << ionsfortheoreticalspectraMS1hasZn[i] << endl;
 	}
 
@@ -2629,8 +2837,10 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 	int isize;
 
 	hintStructure hs;
+	hsize = (int)peaklistseriesvector.size();
+
 	if (!reportunmatchedtheoreticalpeaks) {
-		hsize = (int)peaklistseriesvector.size();
+
 		for (size_t h = 0; h < hsize; h++) {
 			ksize = peaklistseriesvector[h].size();
 			for (int k = 0; k < ksize; k++) {
@@ -2640,7 +2850,6 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 		}
 
 		int j;
-		hsize = (int)peaklistseriesvector.size();
 		for (int h = 0; h < hsize; h++) {
 			j = 0;
 			ksize = peaklistseriesvector[h].size();
@@ -2648,6 +2857,8 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 				isize = peaklistseriesvector[h][k].size();
 				for (int i = 0; i < isize; i++) {
 					hs.mz = peaklistseriesvector[h][k][i].mzratio;
+					hs.relint = peaklistseriesvector[h][k][i].relativeintensity;
+					hs.absint = peaklistseriesvector[h][k][i].absoluteintensity;
 					hs.id = k;
 					hintsvector[h][j] = hs;
 					j++;
@@ -2657,281 +2868,245 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 		}
 	}
 
-	bool shint;
+	bool lcms;
+	bool rtavailable;
 
-	set<int> hintset;
-	set<int> hintsetFe54;
-	set<int> hintsetNi60;
-	set<int> hintsetCu65;
-	set<int> hintsetZn66;
-	set<int> hintsetZn68;
+	vector<int> kstarts;
+	vector<int> kends;
+
+	kstarts.resize(hsize);
+	kends.resize(hsize);
+
+	for (size_t h = 0; h < hsize; h++) {
+
+		lcms = (peaklistseriesvector[h].size() > 1) && !((peaklistfileformats[h] == mis) || (peaklistfileformats[h] == imzML));
+		rtavailable = (peaklistseriesvector[h].size() > 1) && (peaklistseriesvector[h][peaklistseriesvector[h].size() - 1].getRetentionTime() > 0);
+
+		size = peaklistseriesvector[h].size();
+
+		kstarts[h] = 0;
+		kends[h] = size;
+
+		if (lcms && rtavailable) {
+
+			if (minimumrt != 0) {
+				while (kstarts[h] < size) {
+					if (peaklistseriesvector[h][kstarts[h]].getRetentionTime() >= minimumrt) {
+						break;
+					}
+					kstarts[h]++;
+				}
+
+				if (kstarts[h] == size) {
+					kstarts[h]--;
+				}
+			}
+
+			if (maximumrt != 0) {
+				while (kends[h] >= 0) {
+					if (peaklistseriesvector[h][kends[h]].getRetentionTime() <= maximumrt) {
+						break;
+					}
+					kends[h]--;
+				}
+
+				if (kends[h] == -1) {
+					kends[h]++;
+				}
+			}
+
+		}
+
+	}
+
+	set<int> fileids;
 
 	double unchargedmaximummz = charge(uncharge(maximummz, precursorcharge), (precursorcharge > 0) ? 1 : -1) - minadd;
 	//double unchargedmaximummz = maximummz - minadd;
 
-	//bool skipcombination;
-	//while (elementsbrickdatabase.nextCombinationFast(combarray, countsofelements, massesofelements, sumofmasses, numberofbasicbricks, maximumcombinedelements, 0, maximummz)) {
-	while (elementsbrickdatabase.nextCombinationFastLimited(combarray, countsofelements, limitsofelements, massesofelements, sumofmasses, numberofbasicbricks, maximumcombinedelements, 0, unchargedmaximummz)) {
+	if (maximumnumberofthreads == 1) {
+
+		//bool skipcombination;
+		//while (elementsbrickdatabase.nextCombinationFast(combarray, countsofelements, massesofelements, sumofmasses, numberofbasicbricks, maximumcombinedelements, 0, maximummz)) {
+		while (elementsbrickdatabase.nextCombinationFastLimited(combarray, countsofelements, limitsofelements, massesofelements, sumofmasses, numberofbasicbricks, maximumcombinedelements, 0, unchargedmaximummz)) {
+			if (terminatecomputation) {
+				sequencedatabase.clear();
+				errormessage = "Aborted by user.";
+				return -1;
+			}
+
+			/*if (enablelimitfilter) {
+				skipcombination = false;
+				size = (int)countsofelements.size();
+				for (int j = 0; j < size; j++) {
+					if ((limitsofelements[j] > 0) && (countsofelements[j] > limitsofelements[j])) {
+						skipcombination = true;
+						break;
+					}
+				}
+
+				if (skipcombination) {
+					continue;
+				}
+			}*/
+
+			if (validvalences) {
+				if (!checkSeniorRules(combarray, valences, 1)) {
+					continue;
+				}
+			}
+
+			//sumofmasses = getMassAndCounts(combarray, countsofelements, massesofelements);
+
+			alloutofmz = true;
+			for (auto& it : ionsfortheoreticalspectraMS1) {
+				for (int j = 0; j < abs(precursorcharge); j++) {
+					tmpmzdifference = sumofmasses + it.massdifference;
+					if (precursorcharge > 0) {
+						tmpmzdifference += j * (H - e);
+					}
+					else {
+						tmpmzdifference -= j * (H - e);
+					}
+					if (j > 0) {
+						tmpmzdifference /= (double)(j + 1);
+					}
+					if ((tmpmzdifference >= minimummz) && (tmpmzdifference <= maximummz)) {
+						alloutofmz = false;
+					}
+				}
+			}
+
+			if (alloutofmz) {
+				continue;
+			}
+
+			if (advancedformulacheck) {
+				if (checkAdvancedFilteringRules(noratiocheck, sumofmasses, countsofelements, namesofelements)) {
+					continue;
+				}
+			}
+
+			compoundsgenerated++;
+
+			fileids.clear();
+
+			if (!reportunmatchedtheoreticalpeaks) {
+
+				checkDatasetsForDeNovo(hintsvector, ionsfortheoreticalspectraMS1hasFe, ionsfortheoreticalspectraMS1hasNi, ionsfortheoreticalspectraMS1hasCu, ionsfortheoreticalspectraMS1hasZn, ionsfortheoreticalspectraMS1hasNa, ionsfortheoreticalspectraMS1hasK, ionssize, sumofmasses, fileids, kstarts, kends);
+
+				if (fileids.empty()) {
+					continue;
+				}
+
+			}
+
+			tmpstr.clear();
+			tmpstr2.clear();
+			size = (int)countsofelements.size();
+			for (int j = 0; j < size; j++) {
+				if (countsofelements[j] > 0) {
+					if (j == carbonpos) {
+						tmpstr2 = namesofelements[j] + to_string(countsofelements[j]);
+					}
+					else {
+						tmpstr += namesofelements[j] + to_string(countsofelements[j]);
+					}
+				}
+			}
+			tmpstr = tmpstr2 + tmpstr;
+
+			seq.setName(tmpstr);
+			seq.setSummaryFormula(tmpstr);
+			seq.setFileIDs(fileids);
+			if (compoundsused <= compoundslimit) {
+				sequencedatabase.push_back(seq);
+			}
+			compoundsused++;
+
+			if (compoundsused % 100000 == 0) {
+				if (os) {
+					*os << compoundsused << " ";
+				}
+			}
+
+			if (compoundsused % 1000000 == 0) {
+				if (os) {
+					*os << endl;
+				}
+			}
+		}
+
+	}
+	else {
+
+		vector<cSequenceDatabase*> sequencedatabasepool;
+		sequencedatabasepool.reserve(maximumcombinedelements);
+
+		vector<unsigned long long> compoundsgeneratedpool;
+		compoundsgeneratedpool.resize(maximumcombinedelements);
+
+		if (os) {
+			os->initParallelOutputState(maximumcombinedelements);
+		}
+
+		QThreadPool::globalInstance()->setMaxThreadCount(maximumnumberofthreads);
+
+		int i = 0;
+		while (i < maximumcombinedelements) {
+			if (terminatecomputation) {
+				break;
+			}
+
+			cFormulaGeneratorThreadMS1* formulageneratorthread = new cFormulaGeneratorThreadMS1();
+			cSequenceDatabase* poolitem = new cSequenceDatabase();
+
+			countsofelements.clear();
+			for (int j = 0; j < elementsbrickdatabase.size(); j++) {
+				countsofelements.push_back(0);
+			}
+
+			combarray.clear();
+			combarray.push_back(0);
+			for (int j = 1; j < maximumcombinedelements; j++) {
+				if (j > i) {
+					combarray.push_back(0);
+				}
+				else {
+					combarray.push_back(1);
+					countsofelements[0]++;
+				}
+			}
+
+			formulageneratorthread->initialize(os, this, &elementsbrickdatabase, combarray, countsofelements, limitsofelements, massesofelements, namesofelements, valences, validvalences, hintsvector, ionsfortheoreticalspectraMS1hasFe, ionsfortheoreticalspectraMS1hasNi, ionsfortheoreticalspectraMS1hasCu, ionsfortheoreticalspectraMS1hasZn, ionsfortheoreticalspectraMS1hasNa, ionsfortheoreticalspectraMS1hasK, carbonpos, numberofbasicbricks, i + 1, unchargedmaximummz, poolitem, compoundsgeneratedpool, kstarts, kends, &terminatecomputation);
+			sequencedatabasepool.push_back(poolitem);
+			
+			QThreadPool::globalInstance()->start(formulageneratorthread);
+
+			i++;
+		}
+
+		QThreadPool::globalInstance()->waitForDone();
+
 		if (terminatecomputation) {
-			sequencedatabase.clear();
+			for (auto& it : sequencedatabasepool) {
+				delete it;
+			}
+			
 			errormessage = "Aborted by user.";
 			return -1;
 		}
 
-		/*if (enablelimitfilter) {
-			skipcombination = false;
-			size = (int)countsofelements.size();
-			for (int j = 0; j < size; j++) {
-				if ((limitsofelements[j] > 0) && (countsofelements[j] > limitsofelements[j])) {
-					skipcombination = true;
-					break;
-				}
-			}
-
-			if (skipcombination) {
-				continue;
-			}
-		}*/
-
-		if (validvalences) {
-			if (!checkSeniorRules(combarray, valences, 1)) {
-				continue;
-			}
+		for (auto it : sequencedatabasepool) {
+			sequencedatabase.attach(*it);
+		}
+	
+		compoundsgenerated = 0;
+		for (auto it : compoundsgeneratedpool) {
+			compoundsgenerated += it;
 		}
 
-		//sumofmasses = getMassAndCounts(combarray, countsofelements, massesofelements);
-
-		alloutofmz = true;
-		for (auto& it : ionsfortheoreticalspectraMS1) {
-			for (int j = 0; j < abs(precursorcharge); j++) {
-				tmpmzdifference = sumofmasses + it.massdifference;
-				if (precursorcharge > 0) {
-					tmpmzdifference += j * (H - e);
-				}
-				else {
-					tmpmzdifference -= j * (H - e);
-				}
-				if (j > 0) {
-					tmpmzdifference /= (double)(j + 1);
-				}
-				if ((tmpmzdifference >= minimummz) && (tmpmzdifference <= maximummz)) {
-					alloutofmz = false;
-				}
-			}
-		}
-
-		if (alloutofmz) {
-			continue;
-		}
-
-		if (advancedformulacheck) {
-			if (checkAdvancedFilteringRules(noratiocheck, sumofmasses, countsofelements, namesofelements)) {
-				continue;
-			}
-		}
-
-		compoundsgenerated++;
-
-		if (!reportunmatchedtheoreticalpeaks) {
-
-			for (int h = 0; h < (int)peaklistseriesvector.size(); h++) {
-
-				lcms = (peaklistseriesvector[h].size() > 1) && !((peaklistfileformats[h] == mis) || (peaklistfileformats[h] == imzML));
-				rtavailable = (peaklistseriesvector[h].size() > 1) && (peaklistseriesvector[h][peaklistseriesvector[h].size() - 1].getRetentionTime() > 0);
-
-				compoundshint = 0;
-
-				size = peaklistseriesvector[h].size();
-
-				kstart = 0;
-				kend = size;
-
-				if (lcms && rtavailable) {
-
-					if (minimumrt != 0) {
-						while (kstart < size) {
-							if (peaklistseriesvector[h][kstart].getRetentionTime() >= minimumrt) {
-								break;
-							}
-							kstart++;
-						}
-
-						if (kstart == size) {
-							kstart--;
-						}
-					}
-
-					if (maximumrt != 0) {
-						while (kend >= 0) {
-							if (peaklistseriesvector[h][kend].getRetentionTime() <= maximumrt) {
-								break;
-							}
-							kend--;
-						}
-
-						if (kend == -1) {
-							kend++;
-						}
-					}
-
-				}
-
-				for (size_t i = 0; i < ionssize; i++) {
-
-					for (int j = 0; j < abs(precursorcharge); j++) {
-
-						tmpmzdifference = sumofmasses + ionsfortheoreticalspectraMS1[i].massdifference;
-						if (precursorcharge > 0) {
-							tmpmzdifference += j * (H - e);
-						}
-						else {
-							tmpmzdifference -= j * (H - e);
-						}
-						if (j > 0) {
-							tmpmzdifference /= (double)(j + 1);
-						}
-
-						featureshint = 0;
-
-						hintset.clear();
-						hintsetFe54.clear();
-						hintsetNi60.clear();
-						hintsetCu65.clear();
-						hintsetZn66.clear();
-						hintsetZn68.clear();
-
-						searchHintForDeNovo(tmpmzdifference, hintsvector[h], fragmentmasserrortolerance, hintset);
-
-						if (ionsfortheoreticalspectraMS1hasFe[i] && enableratio54Fe56Fe && (minratio54Fe56Fe > 0) && (minimumpatternsize > 1)) {
-							searchHintForDeNovo(tmpmzdifference - (Fe56 - Fe54) / (double)(j + 1), hintsvector[h], fragmentmasserrortolerance, hintsetFe54);
-						}
-
-						if (ionsfortheoreticalspectraMS1hasNi[i] && enableratio60Ni58Ni && (minratio60Ni58Ni > 0) && (minimumpatternsize > 1)) {
-							searchHintForDeNovo(tmpmzdifference + (Ni60 - Ni58) / (double)(j + 1), hintsvector[h], fragmentmasserrortolerance, hintsetNi60);
-						}
-
-						if (ionsfortheoreticalspectraMS1hasCu[i] && enableratio65Cu63Cu && (minratio65Cu63Cu > 0) && (minimumpatternsize > 1)) {
-							searchHintForDeNovo(tmpmzdifference + (Cu65 - Cu63) / (double)(j + 1), hintsvector[h], fragmentmasserrortolerance, hintsetCu65);
-						}
-
-						if (ionsfortheoreticalspectraMS1hasZn[i] && enableratio66Zn64Zn && (minratio66Zn64Zn > 0) && (minimumpatternsize > 1)) {
-							searchHintForDeNovo(tmpmzdifference + (Zn66 - Zn64) / (double)(j + 1), hintsvector[h], fragmentmasserrortolerance, hintsetZn66);
-
-							if (enableratio68Zn64Zn && (minratio68Zn64Zn > 0) && (minimumpatternsize > 2)) {
-								searchHintForDeNovo(tmpmzdifference + (Zn68 - Zn64) / (double)(j + 1), hintsvector[h], fragmentmasserrortolerance, hintsetZn68);
-							}
-						}
-
-						for (int k = kstart; k < kend; k++) {
-
-							shint = (bool)hintset.count(k);
-
-							if (shint && ionsfortheoreticalspectraMS1hasFe[i] && enableratio54Fe56Fe && (minratio54Fe56Fe > 0) && (minimumpatternsize > 1)) {
-								shint = (bool)hintsetFe54.count(k);
-							}
-
-							if (shint && ionsfortheoreticalspectraMS1hasNi[i] && enableratio60Ni58Ni && (minratio60Ni58Ni > 0) && (minimumpatternsize > 1)) {
-								shint = (bool)hintsetNi60.count(k);
-							}
-
-							if (shint && ionsfortheoreticalspectraMS1hasCu[i] && enableratio65Cu63Cu && (minratio65Cu63Cu > 0) && (minimumpatternsize > 1)) {
-								shint = (bool)hintsetCu65.count(k);
-							}
-
-							if (shint && ionsfortheoreticalspectraMS1hasZn[i] && enableratio66Zn64Zn && (minratio66Zn64Zn > 0) && (minimumpatternsize > 1)) {
-								shint = (bool)hintsetZn66.count(k);
-
-								if (shint && enableratio68Zn64Zn && (minratio68Zn64Zn > 0) && (minimumpatternsize > 2)) {
-									shint = (bool)hintsetZn68.count(k);
-								}
-							}
-
-							if (shint) {
-								featureshint++;
-							}
-							else {
-								if (lcms) {
-									featureshint = 0;
-								}
-							}
-
-							hintend = false;
-							if (lcms || (peaklistfileformats[h] == imzML) || (peaklistfileformats[h] == mis)) {
-								if (featureshint >= minimumfeaturesize) {
-									compoundshint++;
-									hintend = true;
-								}
-							}
-							else {
-								if (featureshint > 0) {
-									compoundshint++;
-									hintend = true;
-								}
-							}
-
-							if (hintend) {
-								break;
-							}
-
-						}
-
-						if (compoundshint >= minimumiontypes) {
-							break;
-						}
-
-					}
-
-					if (compoundshint >= minimumiontypes) {
-						break;
-					}
-
-				}
-
-				if (compoundshint >= minimumiontypes) {
-					break;
-				}
-
-			}
-
-			if (compoundshint < minimumiontypes) {
-				continue;
-			}
-
-		}
-
-		tmpstr.clear();
-		tmpstr2.clear();
-		size = (int)countsofelements.size();
-		for (int j = 0; j < size; j++) {
-			if (countsofelements[j] > 0) {
-				if (j == carbonpos) {
-					tmpstr2 = namesofelements[j] + to_string(countsofelements[j]);
-				}
-				else {
-					tmpstr += namesofelements[j] + to_string(countsofelements[j]);
-				}
-			}
-		}
-		tmpstr = tmpstr2 + tmpstr;
-
-		seq.setName(tmpstr);
-		seq.setSummaryFormula(tmpstr);
-		if (compoundsused <= compoundslimit) {
-			sequencedatabase.push_back(seq);
-		}
-		compoundsused++;
-
-		if (compoundsused % 100000 == 0) {
-			if (os) {
-				*os << compoundsused << " ";
-			}
-		}
-
-		if (compoundsused % 1000000 == 0) {
-			if (os) {
-				*os << endl;
-			}
-		}
+		compoundsused = sequencedatabase.size();
 	}
 
 	if (os) {
@@ -2944,550 +3119,268 @@ int cParameters::generateCompounds(bool& terminatecomputation, string& errormess
 }
 
 
-void cParameters::store(ofstream& os) {
+void cParameters::checkDatasetsForDeNovo(vector<vector<hintStructure> >& hintsvector, vector<bool>& ionsfortheoreticalspectraMS1hasFe, vector<bool>& ionsfortheoreticalspectraMS1hasNi, vector<bool>& ionsfortheoreticalspectraMS1hasCu, vector<bool>& ionsfortheoreticalspectraMS1hasZn, vector<bool>& ionsfortheoreticalspectraMS1hasNa, vector<bool>& ionsfortheoreticalspectraMS1hasK, size_t ionssize, double sumofmasses, set<int>& fileids, vector<int>& kstarts, vector<int>& kends) {
+	int featureshint;
+	int compoundshint;
+	bool hintend;
+
+	double tmpmzdifference;
+
+	bool lcms;
+
 	int size;
-	string s;
-	
-	iondefinitions.store(os);
 
-	os.write((char *)&peptidetype, sizeof(ePeptideType));
+	bool shint;
 
-	size = (int)peaklistfilenames.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < size; i++) {
-		storeString(peaklistfilenames[i], os);
-	}
+	set<int> hintset;
+	set<int> hintsetC13;
+	set<int> hintsetNa;
+	set<int> hintsetK;
 
-	storeString(originalpeaklistfilenames, os);
+	map<int, double> hintmap;
+	map<int, double> hintmapFe54;
+	map<int, double> hintmapNi60;
+	map<int, double> hintmapCu65;
+	map<int, double> hintmapZn66;
+	map<int, double> hintmapZn68;
+	map<int, double> hintmapC12;
 
-	size = (int)peaklistfileformats.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < size; i++) {
-		os.write((char *)&peaklistfileformats[i], sizeof(ePeakListFileFormat));
-	}
+	bool found;
+	double intensity1, intensity2;
 
-	size = (int)peaklistseriesvector.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < size; i++) {
-		peaklistseriesvector[i].store(os);
-	}
+	double tolerancewithepsilon = fragmentmasserrortolerance + 0.2;
 
-	os.write((char *)&useprofiledata, sizeof(bool));
-	os.write((char *)&convertprofiledata, sizeof(bool));
+	for (int h = 0; h < (int)peaklistseriesvector.size(); h++) {
 
-	storeString(profiledatafilename, os);
+		lcms = (peaklistseriesvector[h].size() > 1) && !((peaklistfileformats[h] == mis) || (peaklistfileformats[h] == imzML));
 
-	os.write((char *)&linebafprocessing, sizeof(int));
+		compoundshint = 0;
 
-	os.write((char *)&scannumber, sizeof(int));
-	os.write((char *)&precursormass, sizeof(double));
+		size = peaklistseriesvector[h].size();
 
-	storeString(precursoradduct, os);
-	storeStringVector(metaladducts, os);
+		for (size_t i = 0; i < ionssize; i++) {
 
-	os.write((char *)&precursormasserrortolerance, sizeof(double));
-	os.write((char *)&precursorcharge, sizeof(int));
-	os.write((char *)&fragmentmasserrortolerance, sizeof(double));
-	os.write((char *)&minimumrelativeintensitythreshold, sizeof(double));
-	os.write((char *)&minimumabsoluteintensitythreshold, sizeof(unsigned));
-	os.write((char *)&minimummz, sizeof(double));
-	os.write((char *)&maximummz, sizeof(double));
-	os.write((char *)&minimumrt, sizeof(double));
-	os.write((char *)&maximumrt, sizeof(double));
-	os.write((char *)&fwhm, sizeof(double));
+			for (int j = 0; j < abs(precursorcharge); j++) {
 
-	os.write((char *)&enableratio54Fe56Fe, sizeof(bool));
-	os.write((char *)&enableratio60Ni58Ni, sizeof(bool));
-	os.write((char *)&enableratio62Ni58Ni, sizeof(bool));
-	os.write((char *)&enableratio65Cu63Cu, sizeof(bool));
-	os.write((char *)&enableratio66Zn64Zn, sizeof(bool));
-	os.write((char *)&enableratio67Zn64Zn, sizeof(bool));
-	os.write((char *)&enableratio68Zn64Zn, sizeof(bool));
+				tmpmzdifference = sumofmasses + ionsfortheoreticalspectraMS1[i].massdifference;
+				if (precursorcharge > 0) {
+					tmpmzdifference += j * (H - e);
+				}
+				else {
+					tmpmzdifference -= j * (H - e);
+				}
+				if (j > 0) {
+					tmpmzdifference /= (double)(j + 1);
+				}
 
-	os.write((char *)&minratio54Fe56Fe, sizeof(double));
-	os.write((char *)&maxratio54Fe56Fe, sizeof(double));
+				featureshint = 0;
 
-	os.write((char *)&minratio60Ni58Ni, sizeof(double));
-	os.write((char *)&maxratio60Ni58Ni, sizeof(double));
+				hintset.clear();
+				hintsetC13.clear();
+				hintsetNa.clear();
+				hintsetK.clear();
 
-	os.write((char *)&minratio62Ni58Ni, sizeof(double));
-	os.write((char *)&maxratio62Ni58Ni, sizeof(double));
+				hintmap.clear();
+				hintmapFe54.clear();
+				hintmapNi60.clear();
+				hintmapCu65.clear();
+				hintmapZn66.clear();
+				hintmapZn68.clear();
+				hintmapC12.clear();
 
-	os.write((char *)&minratio65Cu63Cu, sizeof(double));
-	os.write((char *)&maxratio65Cu63Cu, sizeof(double));
+				if (enablefastpreprocessing) {
+					found = searchHintMapForDeNovo(tmpmzdifference, hintsvector[h], tolerancewithepsilon, hintmap, minimumannotationintensityrelative, minimumannotationintensityabsolute);
+				}
+				else {
+					found = searchHintSetForDeNovo(tmpmzdifference, hintsvector[h], tolerancewithepsilon, hintset, minimumannotationintensityrelative, minimumannotationintensityabsolute);
+				}
 
-	os.write((char *)&minratio66Zn64Zn, sizeof(double));
-	os.write((char *)&maxratio66Zn64Zn, sizeof(double));
+				if (found && enablefastpreprocessing) {
 
-	os.write((char *)&minratio67Zn64Zn, sizeof(double));
-	os.write((char *)&maxratio67Zn64Zn, sizeof(double));
+					if (ionsfortheoreticalspectraMS1hasFe[i] && enableratio54Fe56Fe && (minratio54Fe56Fe > 0) && (minimumpatternsize > 1)) {
+						searchHintMapForDeNovo(tmpmzdifference - (Fe56 - Fe54) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapFe54, 0, 0);
+					}
 
-	os.write((char *)&minratio68Zn64Zn, sizeof(double));
-	os.write((char *)&maxratio68Zn64Zn, sizeof(double));
+					if (ionsfortheoreticalspectraMS1hasNi[i] && enableratio60Ni58Ni && (minratio60Ni58Ni > 0) && (minimumpatternsize > 1)) {
+						searchHintMapForDeNovo(tmpmzdifference + (Ni60 - Ni58) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapNi60, 0, 0);
+					}
 
-	storeString(bricksdatabasefilename, os);
-	bricksdatabase.store(os);
+					if (ionsfortheoreticalspectraMS1hasCu[i] && enableratio65Cu63Cu && (minratio65Cu63Cu > 0) && (minimumpatternsize > 1)) {
+						searchHintMapForDeNovo(tmpmzdifference + (Cu65 - Cu63) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapCu65, 0, 0);
+					}
 
-	os.write((char *)&maximumbricksincombinationbegin, sizeof(int));
-	os.write((char *)&maximumbricksincombinationmiddle, sizeof(int));
-	os.write((char *)&maximumbricksincombinationend, sizeof(int));
-	os.write((char *)&maximumbricksincombination, sizeof(int));
-	os.write((char *)&maximumcumulativemass, sizeof(double));
-	storeString(modificationsfilename, os);
+					if (ionsfortheoreticalspectraMS1hasZn[i] && enableratio66Zn64Zn && (minratio66Zn64Zn > 0) && (minimumpatternsize > 1)) {
+						searchHintMapForDeNovo(tmpmzdifference + (Zn66 - Zn64) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapZn66, 0, 0);
 
-	size = (int)searchedmodifications.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)searchedmodifications.size(); i++) {
-		searchedmodifications[i].store(os);
-	}
+						if (enableratio68Zn64Zn && (minratio68Zn64Zn > 0) && (minimumpatternsize > 2)) {
+							searchHintMapForDeNovo(tmpmzdifference + (Zn68 - Zn64) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapZn68, 0, 0);
+						}
+					}
 
-	os.write((char *)&maximumnumberofthreads, sizeof(int));
-	os.write((char *)&mode, sizeof(eModeType));
-	os.write((char *)&scoretype, sizeof(eScoreType));
-	os.write((char *)&maximumcombinedlosses, sizeof(int));
-	os.write((char *)&maximumcombinedelements, sizeof(int));
-	//os.write((char *)&clearhitswithoutparent, sizeof(bool));
-	os.write((char *)&reportunmatchedtheoreticalpeaks, sizeof(bool));
-	os.write((char *)&generateisotopepattern, sizeof(bool));
-	os.write((char *)&minimumpatternsize, sizeof(int));
-	os.write((char *)&minimumfeaturesize, sizeof(int));
-	os.write((char *)&minimumiontypes, sizeof(int));
-	os.write((char *)&basicformulacheck, sizeof(bool));
-	os.write((char *)&advancedformulacheck, sizeof(bool));
-	os.write((char *)&noratiocheck, sizeof(bool));
-	os.write((char *)&calculatefdrs, sizeof(bool));
-	os.write((char *)&minimumannotationintensityrelative, sizeof(double));
-	os.write((char *)&minimumannotationintensityabsolute, sizeof(unsigned));
-	os.write((char *)&mzdifftolerance, sizeof(double));
-	os.write((char *)&intensitytolerance, sizeof(double));
-	os.write((char *)&cyclicnterminus, sizeof(bool));
-	os.write((char *)&cycliccterminus, sizeof(bool));
-	os.write((char *)&internalfragments, sizeof(bool));
-	os.write((char *)&enablescrambling, sizeof(bool));
-	os.write((char *)&similaritysearch, sizeof(bool));
-	os.write((char *)&regularblocksorder, sizeof(bool));
-	os.write((char *)&hitsreported, sizeof(int));
+					if (enableratio13C12C /* && (minratio13C12C > 0) */ && (minimumpatternsize > 1)) {
+						searchHintSetForDeNovo(tmpmzdifference + (C13 - C12) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintsetC13, 0, 0);
+					}
 
-	storeString(sequencetag, os);
-	storeString(originalsequencetag, os);
-	storeString(searchedsequence, os);
-	storeString(originalsearchedsequence, os);
-	storeString(searchedsequenceNtermmodif, os);
-	storeString(searchedsequenceCtermmodif, os);
-	storeString(searchedsequenceTmodif, os);
-	storeString(searchedsequenceformula, os);
+					if (falsepositive13C) {
+						searchHintMapForDeNovo(tmpmzdifference - (C13 - C12) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintmapC12, 0, 0);
+					}
 
-	os.write((char *)&maximumnumberofcandidates, sizeof(int));
-	os.write((char *)&blindedges, sizeof(int));
+					if (ionsfortheoreticalspectraMS1hasNa[i] && protonatedforNa) {
+						searchHintSetForDeNovo(tmpmzdifference - (Na - H) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintsetNa, 0, 0);
+					}
 
-	storeString(sequencedatabasefilename, os);
-	sequencedatabase.store(os);
+					if (ionsfortheoreticalspectraMS1hasK[i] && protonatedforK) {
+						searchHintSetForDeNovo(tmpmzdifference - (K - H) / (double)(j + 1), hintsvector[h], tolerancewithepsilon, hintsetK, 0, 0);
+					}
 
-	size = (int)fragmentionsfordenovograph.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)fragmentionsfordenovograph.size(); i++) {
-		os.write((char *)&fragmentionsfordenovograph[i], sizeof(eFragmentIonType));
-	}
+				}
 
-	size = (int)ionsfortheoreticalspectraMS1.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)ionsfortheoreticalspectraMS1.size(); i++) {
-		ionsfortheoreticalspectraMS1[i].store(os);
-	}
+				if (found) {
 
-	size = (int)ionsfortheoreticalspectraMS2.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)ionsfortheoreticalspectraMS2.size(); i++) {
-		os.write((char *)&ionsfortheoreticalspectraMS2[i], sizeof(eFragmentIonType));
-	}
+					for (int k = kstarts[h]; k < kends[h]; k++) {
 
-	size = (int)neutrallossesdefinitions.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)neutrallossesdefinitions.size(); i++) {
-		neutrallossesdefinitions[i].store(os);
-	}
+						if (enablefastpreprocessing) {
+							shint = (bool)hintmap.count(k);
+						}
+						else {
+							shint = (bool)hintset.count(k);
+						}
 
-	size = (int)originalneutrallossesdefinitions.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)originalneutrallossesdefinitions.size(); i++) {
-		originalneutrallossesdefinitions[i].store(os);
-	}
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasFe[i] && enableratio54Fe56Fe && (minratio54Fe56Fe > 0) && (minimumpatternsize > 1)) {
+							shint = (bool)hintmapFe54.count(k);
+							if (shint) {
+								intensity1 = hintmap[k];
+								intensity2 = hintmapFe54[k];
+								if (intensity1 > 0) {
+									if ((intensity2 / intensity1 < minratio54Fe56Fe) || ((intensity2 / intensity1 > maxratio54Fe56Fe))) {
+										shint = false;
+									}
+								}
+							}
+						}
 
-	size = (int)neutrallossesfortheoreticalspectra.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)neutrallossesfortheoreticalspectra.size(); i++) {
-		os.write((char *)&neutrallossesfortheoreticalspectra[i], sizeof(int));
-	}
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasNi[i] && enableratio60Ni58Ni && (minratio60Ni58Ni > 0) && (minimumpatternsize > 1)) {
+							shint = (bool)hintmapNi60.count(k);
+							if (shint) {
+								intensity1 = hintmap[k];
+								intensity2 = hintmapNi60[k];
+								if (intensity1 > 0) {
+									if ((intensity2 / intensity1 < minratio60Ni58Ni) || ((intensity2 / intensity1 > maxratio60Ni58Ni))) {
+										shint = false;
+									}
+								}
+							}
+						}
 
-	size = (int)originalneutrallossesfortheoreticalspectra.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)originalneutrallossesfortheoreticalspectra.size(); i++) {
-		os.write((char *)&originalneutrallossesfortheoreticalspectra[i], sizeof(int));
-	}
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasCu[i] && enableratio65Cu63Cu && (minratio65Cu63Cu > 0) && (minimumpatternsize > 1)) {
+							shint = (bool)hintmapCu65.count(k);
+							if (shint) {
+								intensity1 = hintmap[k];
+								intensity2 = hintmapCu65[k];
+								if (intensity1 > 0) {
+									if ((intensity2 / intensity1 < minratio65Cu63Cu) || ((intensity2 / intensity1 > maxratio65Cu63Cu))) {
+										shint = false;
+									}
+								}
+							}
+						}
 
-	os.write((char *)&numberofgeneratedneutrallosses, sizeof(int));
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasZn[i] && enableratio66Zn64Zn && (minratio66Zn64Zn > 0) && (minimumpatternsize > 1)) {
+							shint = (bool)hintmapZn66.count(k);
+							if (shint) {
+								intensity1 = hintmap[k];
+								intensity2 = hintmapZn66[k];
+								if (intensity1 > 0) {
+									if ((intensity2 / intensity1 < minratio66Zn64Zn) || ((intensity2 / intensity1 > maxratio66Zn64Zn))) {
+										shint = false;
+									}
+								}
+							}
 
-	size = (int)originalelementsdefinitions.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)originalelementsdefinitions.size(); i++) {
-		originalelementsdefinitions[i].store(os);
-	}
+							if (shint && enablefastpreprocessing && enableratio68Zn64Zn && (minratio68Zn64Zn > 0) && (minimumpatternsize > 2)) {
+								shint = (bool)hintmapZn68.count(k);
+								if (shint) {
+									intensity1 = hintmap[k];
+									intensity2 = hintmapZn68[k];
+									if (intensity1 > 0) {
+										if ((intensity2 / intensity1 < minratio68Zn64Zn) || ((intensity2 / intensity1 > maxratio68Zn64Zn))) {
+											shint = false;
+										}
+									}
+								}
+							}
+						}
 
-	size = (int)originalelementsfortheoreticalspectra.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)originalelementsfortheoreticalspectra.size(); i++) {
-		os.write((char *)&originalelementsfortheoreticalspectra[i], sizeof(int));
-	}
+						if (shint && enablefastpreprocessing && enableratio13C12C /* && (minratio13C12C > 0) */ && (minimumpatternsize > 1)) {
+							shint = (bool)hintsetC13.count(k);
+						}
 
-	storeStringVector(peakidtodesc, os);
-	storeStringVector(isotopeformulaidtodesc, os);
-	storeStringIntMap(pchemresults, os);
+						if (shint && enablefastpreprocessing && falsepositive13C) {
+							if ((bool)hintmapC12.count(k)) {
+								intensity1 = hintmap[k];
+								intensity2 = hintmapC12[k];
+								if (intensity2 > intensity1) {
+									shint = false;
+								}
+							}
+						}
 
-	os.write((char *)&defaultmaxx, sizeof(int));
-	os.write((char *)&defaultmaxy, sizeof(int));
-	os.write((char *)&defaultpixelsizex, sizeof(int));
-	os.write((char *)&defaultpixelsizey, sizeof(int));
-	os.write((char *)&vendor, sizeof(eVendorType));
-}
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasNa[i] && protonatedforNa) {
+							shint = (bool)hintsetNa.count(k);
+						}
 
+						if (shint && enablefastpreprocessing && ionsfortheoreticalspectraMS1hasK[i] && protonatedforK) {
+							shint = (bool)hintsetK.count(k);
+						}
 
-void cParameters::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	int size;
-	string s;
+						if (shint) {
+							featureshint++;
+						}
+						else {
+							if (lcms) {
+								featureshint = 0;
+							}
+						}
 
-	os = 0;
+						hintend = false;
+						if (lcms || (peaklistfileformats[h] == imzML) || (peaklistfileformats[h] == mis)) {
+							if (featureshint >= minimumfeaturesize) {
+								compoundshint++;
+								hintend = true;
+							}
+						}
+						else {
+							if (featureshint > 0) {
+								compoundshint++;
+								hintend = true;
+							}
+						}
 
-	iondefinitions.load(is);
+						if (hintend) {
+							break;
+						}
 
-	is.read((char *)&peptidetype, sizeof(ePeptideType));
+					}
 
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 0)) {
-		is.read((char *)&size, sizeof(int));
-		peaklistfilenames.resize(size);
-		for (int i = 0; i < size; i++) {
-			loadString(peaklistfilenames[i], is);
+				}
+
+				if (compoundshint >= minimumiontypes) {
+					break;
+				}
+
+			}
+
+			if (compoundshint >= minimumiontypes) {
+				break;
+			}
+
 		}
 
-		loadString(originalpeaklistfilenames, is);
-
-		is.read((char *)&size, sizeof(int));
-		peaklistfileformats.resize(size);
-		for (int i = 0; i < size; i++) {
-			is.read((char *)&peaklistfileformats[i], sizeof(ePeakListFileFormat));
+		if (compoundshint >= minimumiontypes) {
+			fileids.insert(h);
 		}
 
-		is.read((char *)&size, sizeof(int));
-		peaklistseriesvector.resize(size);
-		for (int i = 0; i < size; i++) {
-			peaklistseriesvector[i].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-		}
 	}
-	else {
-		peaklistfilenames.resize(1);
-		loadString(peaklistfilenames[0], is);
-
-		originalpeaklistfilenames = peaklistfilenames[0];
-
-		peaklistfileformats.resize(1);
-		is.read((char *)&peaklistfileformats[0], sizeof(ePeakListFileFormat));
-
-		peaklistseriesvector.resize(1);
-		peaklistseriesvector[0].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-	}
-
-	is.read((char *)&useprofiledata, sizeof(bool));
-	is.read((char *)&convertprofiledata, sizeof(bool));
-
-	loadString(profiledatafilename, is);
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 18)) {
-		is.read((char *)&linebafprocessing, sizeof(int));
-	}
-	else {
-		linebafprocessing = 0;
-	}
-
-	is.read((char *)&scannumber, sizeof(int));
-	is.read((char *)&precursormass, sizeof(double));
-
-	loadString(precursoradduct, is);
-	loadStringVector(metaladducts, is);
-	
-	is.read((char *)&precursormasserrortolerance, sizeof(double));
-	is.read((char *)&precursorcharge, sizeof(int));
-	is.read((char *)&fragmentmasserrortolerance, sizeof(double));
-	is.read((char *)&minimumrelativeintensitythreshold, sizeof(double));
-	is.read((char *)&minimumabsoluteintensitythreshold, sizeof(unsigned));
-	is.read((char *)&minimummz, sizeof(double));
-	is.read((char *)&maximummz, sizeof(double));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 29)) {
-		is.read((char *)&minimumrt, sizeof(double));
-		is.read((char *)&maximumrt, sizeof(double));
-	}
-	else {
-		minimumrt = 0;
-		maximumrt = 0;
-	}
-
-	is.read((char *)&fwhm, sizeof(double));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 34)) {
-		is.read((char *)&enableratio54Fe56Fe, sizeof(bool));
-		is.read((char *)&enableratio60Ni58Ni, sizeof(bool));
-		is.read((char *)&enableratio62Ni58Ni, sizeof(bool));
-		is.read((char *)&enableratio65Cu63Cu, sizeof(bool));
-		is.read((char *)&enableratio66Zn64Zn, sizeof(bool));
-		is.read((char *)&enableratio67Zn64Zn, sizeof(bool));
-		is.read((char *)&enableratio68Zn64Zn, sizeof(bool));
-	}
-	else {
-		enableratio54Fe56Fe = true;
-		enableratio60Ni58Ni = true;
-		enableratio62Ni58Ni = true;
-		enableratio65Cu63Cu = true;
-		enableratio66Zn64Zn = true;
-		enableratio67Zn64Zn = true;
-		enableratio68Zn64Zn = true;
-	}
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 37)) {
-		is.read((char *)&minratio54Fe56Fe, sizeof(double));
-		is.read((char *)&maxratio54Fe56Fe, sizeof(double));
-	}
-	else {
-		minratio54Fe56Fe = 0;
-		maxratio54Fe56Fe = 0.1;
-	}
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 33)) {
-		is.read((char *)&minratio60Ni58Ni, sizeof(double));
-		is.read((char *)&maxratio60Ni58Ni, sizeof(double));
-
-		is.read((char *)&minratio62Ni58Ni, sizeof(double));
-		is.read((char *)&maxratio62Ni58Ni, sizeof(double));
-
-		is.read((char *)&minratio65Cu63Cu, sizeof(double));
-		is.read((char *)&maxratio65Cu63Cu, sizeof(double));
-
-		is.read((char *)&minratio66Zn64Zn, sizeof(double));
-		is.read((char *)&maxratio66Zn64Zn, sizeof(double));
-
-		is.read((char *)&minratio67Zn64Zn, sizeof(double));
-		is.read((char *)&maxratio67Zn64Zn, sizeof(double));
-
-		is.read((char *)&minratio68Zn64Zn, sizeof(double));
-		is.read((char *)&maxratio68Zn64Zn, sizeof(double));
-	}
-	else {
-		minratio60Ni58Ni = 0;
-		maxratio60Ni58Ni = 0.5;
-
-		minratio62Ni58Ni = 0;
-		maxratio62Ni58Ni = 0.1;
-
-		minratio65Cu63Cu = 0;
-		maxratio65Cu63Cu = 0.6;
-
-		minratio66Zn64Zn = 0;
-		maxratio66Zn64Zn = 0.7;
-
-		minratio67Zn64Zn = 0;
-		maxratio67Zn64Zn = 0.2;
-
-		minratio68Zn64Zn = 0;
-		maxratio68Zn64Zn = 0.5;
-	}
-
-	loadString(bricksdatabasefilename, is);
-	bricksdatabase.load(is);
-
-	is.read((char *)&maximumbricksincombinationbegin, sizeof(int));
-	is.read((char *)&maximumbricksincombinationmiddle, sizeof(int));
-	is.read((char *)&maximumbricksincombinationend, sizeof(int));
-	is.read((char *)&maximumbricksincombination, sizeof(int));
-	is.read((char *)&maximumcumulativemass, sizeof(double));
-	loadString(modificationsfilename, is);
-
-	is.read((char *)&size, sizeof(int));
-	searchedmodifications.resize(size);
-	for (int i = 0; i < (int)searchedmodifications.size(); i++) {
-		searchedmodifications[i].load(is);
-	}
-
-	is.read((char *)&maximumnumberofthreads, sizeof(int));
-	is.read((char *)&mode, sizeof(eModeType));
-	is.read((char *)&scoretype, sizeof(eScoreType));
-	is.read((char *)&maximumcombinedlosses, sizeof(int));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 33)) {
-		is.read((char *)&maximumcombinedelements, sizeof(int));
-	}
-	else {
-		if (mode == compoundsearch) {
-			maximumcombinedelements = maximumcombinedlosses;
-		}
-		else {
-			maximumcombinedelements = 200;
-		}
-	}
-
-	//is.read((char *)&clearhitswithoutparent, sizeof(bool));
-	is.read((char *)&reportunmatchedtheoreticalpeaks, sizeof(bool));
-	is.read((char *)&generateisotopepattern, sizeof(bool));
-	is.read((char *)&minimumpatternsize, sizeof(int));
-	is.read((char *)&minimumfeaturesize, sizeof(int));
-	is.read((char *)&minimumiontypes, sizeof(int));
-	is.read((char *)&basicformulacheck, sizeof(bool));
-	is.read((char *)&advancedformulacheck, sizeof(bool));
-	is.read((char *)&noratiocheck, sizeof(bool));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 11)) {
-		is.read((char *)&calculatefdrs, sizeof(bool));
-	}
-	else {
-		calculatefdrs = true;
-	}
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 1)) {
-		is.read((char *)&minimumannotationintensityrelative, sizeof(double));
-		is.read((char *)&minimumannotationintensityabsolute, sizeof(unsigned));
-	}
-	else {
-		minimumannotationintensityrelative = 0;
-		minimumannotationintensityabsolute = 0;
-	}
-
-	is.read((char *)&mzdifftolerance, sizeof(double));
-	is.read((char *)&intensitytolerance, sizeof(double));
-	is.read((char *)&cyclicnterminus, sizeof(bool));
-	is.read((char *)&cycliccterminus, sizeof(bool));
-	is.read((char *)&internalfragments, sizeof(bool));
-	is.read((char *)&enablescrambling, sizeof(bool));
-	is.read((char *)&similaritysearch, sizeof(bool));
-	is.read((char *)&regularblocksorder, sizeof(bool));
-	is.read((char *)&hitsreported, sizeof(int));
-
-	loadString(sequencetag, is);
-	loadString(originalsequencetag, is);
-	loadString(searchedsequence, is);
-	loadString(originalsearchedsequence, is);
-	loadString(searchedsequenceNtermmodif, is);
-	loadString(searchedsequenceCtermmodif, is);
-	loadString(searchedsequenceTmodif, is);
-	loadString(searchedsequenceformula, is);
-
-	is.read((char *)&maximumnumberofcandidates, sizeof(int));
-	is.read((char *)&blindedges, sizeof(int));
-
-	loadString(sequencedatabasefilename, is);
-	sequencedatabase.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-
-	is.read((char *)&size, sizeof(int));
-	fragmentionsfordenovograph.resize(size);
-	for (int i = 0; i < (int)fragmentionsfordenovograph.size(); i++) {
-		is.read((char *)&fragmentionsfordenovograph[i], sizeof(eFragmentIonType));
-	}
-
-	is.read((char *)&size, sizeof(int));
-	ionsfortheoreticalspectraMS1.resize(size);
-	for (int i = 0; i < (int)ionsfortheoreticalspectraMS1.size(); i++) {
-		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 23)) {
-			ionsfortheoreticalspectraMS1[i].load(is);
-		}
-		else {
-			// bug before version 2.0.23
-			is.read((char *)&ionsfortheoreticalspectraMS1[i], sizeof(cIonType));
-		}
-	}
-
-	is.read((char *)&size, sizeof(int));
-	ionsfortheoreticalspectraMS2.resize(size);
-	for (int i = 0; i < (int)ionsfortheoreticalspectraMS2.size(); i++) {
-		is.read((char *)&ionsfortheoreticalspectraMS2[i], sizeof(eFragmentIonType));
-	}
-
-	is.read((char *)&size, sizeof(int));
-	neutrallossesdefinitions.resize(size);
-	for (int i = 0; i < (int)neutrallossesdefinitions.size(); i++) {
-		neutrallossesdefinitions[i].load(is);
-	}
-
-	is.read((char *)&size, sizeof(int));
-	originalneutrallossesdefinitions.resize(size);
-	for (int i = 0; i < (int)originalneutrallossesdefinitions.size(); i++) {
-		originalneutrallossesdefinitions[i].load(is);
-	}
-
-	is.read((char *)&size, sizeof(int));
-	neutrallossesfortheoreticalspectra.resize(size);
-	for (int i = 0; i < (int)neutrallossesfortheoreticalspectra.size(); i++) {
-		is.read((char *)&neutrallossesfortheoreticalspectra[i], sizeof(int));
-	}
-
-	is.read((char *)&size, sizeof(int));
-	originalneutrallossesfortheoreticalspectra.resize(size);
-	for (int i = 0; i < (int)originalneutrallossesfortheoreticalspectra.size(); i++) {
-		is.read((char *)&originalneutrallossesfortheoreticalspectra[i], sizeof(int));
-	}
-
-	is.read((char *)&numberofgeneratedneutrallosses, sizeof(int));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 34)) {
-		is.read((char *)&size, sizeof(int));
-		originalelementsdefinitions.resize(size);
-		for (int i = 0; i < (int)originalelementsdefinitions.size(); i++) {
-			originalelementsdefinitions[i].load(is);
-		}
-
-		is.read((char *)&size, sizeof(int));
-		originalelementsfortheoreticalspectra.resize(size);
-		for (int i = 0; i < (int)originalelementsfortheoreticalspectra.size(); i++) {
-			is.read((char *)&originalelementsfortheoreticalspectra[i], sizeof(int));
-		}
-	}
-	else {
-		if (mode == compoundsearch) {
-			originalelementsdefinitions = originalneutrallossesdefinitions;
-			originalelementsfortheoreticalspectra = originalneutrallossesfortheoreticalspectra;
-
-			originalneutrallossesdefinitions.clear();
-			originalneutrallossesfortheoreticalspectra.clear();
-			maximumcombinedlosses = 0;
-		}
-		else {
-			originalelementsdefinitions.clear();
-			originalelementsfortheoreticalspectra.clear();
-
-			pushLossItem(originalelementsdefinitions, "H");
-			pushLossItem(originalelementsdefinitions, "C");
-			pushLossItem(originalelementsdefinitions, "O");
-			pushLossItem(originalelementsdefinitions, "N");
-			pushLossItem(originalelementsdefinitions, "S:1");
-			pushLossItem(originalelementsdefinitions, "P:1");
-
-			originalelementsfortheoreticalspectra.push_back(0);
-			originalelementsfortheoreticalspectra.push_back(1);
-			originalelementsfortheoreticalspectra.push_back(2);
-			originalelementsfortheoreticalspectra.push_back(3);
-		}
-	}
-
-	loadStringVector(peakidtodesc, is);
-	loadStringVector(isotopeformulaidtodesc, is);
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 21)) {
-		loadStringIntMap(pchemresults, is);
-	}
-	else {
-		pchemresults.clear();
-	}
-
-	is.read((char *)&defaultmaxx, sizeof(int));
-	is.read((char *)&defaultmaxy, sizeof(int));
-	is.read((char *)&defaultpixelsizex, sizeof(int));
-	is.read((char *)&defaultpixelsizey, sizeof(int));
-	is.read((char *)&vendor, sizeof(eVendorType));
 }
 
 
@@ -3496,30 +3389,52 @@ bool compareHints(const hintStructure& a, const hintStructure& b) {
 }
 
 
-void searchHintForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double fragmentmasserrortolerance, set<int>& hintset) {
+bool searchHintSetForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double masserrortolerance, set<int>& hintset, double minimumannotationintensityrelative, unsigned minimumannotationintensityabsolute) {
 	int left, right, middle, tmp;
 	int experimentalpeakssize = (int)experimentalpeaks.size();
+	int count = 0;
 
 	left = 0;
 	right = experimentalpeakssize - 1;
 	while (left <= right) {
 		middle = (left + right) / 2;
-		if (isInPpmMassErrorTolerance(experimentalpeaks[middle].mz, mzratio, fragmentmasserrortolerance)) {
-			hintset.insert(experimentalpeaks[middle].id);
+		if (isInPpmMassErrorTolerance(experimentalpeaks[middle].mz, mzratio, masserrortolerance)) {
+			if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+				if ((experimentalpeaks[middle].relint >= minimumannotationintensityrelative) && (experimentalpeaks[middle].absint >= (double)minimumannotationintensityabsolute)) {
+					hintset.insert(experimentalpeaks[middle].id);
+				}
+			}
+			else {
+				hintset.insert(experimentalpeaks[middle].id);
+			}
 
 			tmp = middle - 1;
-			while ((tmp >= 0) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, fragmentmasserrortolerance)) {
-				hintset.insert(experimentalpeaks[tmp].id);
+			while ((tmp >= 0) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, masserrortolerance)) {
+				if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+					if ((experimentalpeaks[tmp].relint >= minimumannotationintensityrelative) && (experimentalpeaks[tmp].absint >= (double)minimumannotationintensityabsolute)) {
+						hintset.insert(experimentalpeaks[tmp].id);
+					}
+				}
+				else {
+					hintset.insert(experimentalpeaks[tmp].id);
+				}
 				tmp--;
 			}
 
 			tmp = middle + 1;
-			while ((tmp < experimentalpeakssize) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, fragmentmasserrortolerance)) {
-				hintset.insert(experimentalpeaks[tmp].id);
+			while ((tmp < experimentalpeakssize) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, masserrortolerance)) {
+				if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+					if ((experimentalpeaks[tmp].relint >= minimumannotationintensityrelative) && (experimentalpeaks[tmp].absint >= (double)minimumannotationintensityabsolute)) {
+						hintset.insert(experimentalpeaks[tmp].id);
+					}
+				}
+				else {
+					hintset.insert(experimentalpeaks[tmp].id);
+				}
 				tmp++;
 			}
 
-			return;			
+			return true;
 		}
 		if (mzratio < experimentalpeaks[middle].mz) {
 			right = middle - 1;
@@ -3528,5 +3443,107 @@ void searchHintForDeNovo(double mzratio, vector<hintStructure>& experimentalpeak
 			left = middle + 1;
 		}
 	}
+
+	return false;
 }
 
+
+
+bool searchHintMapForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double masserrortolerance, map<int, double>& hintmap, double minimumannotationintensityrelative, unsigned minimumannotationintensityabsolute) {
+	int left, right, middle, tmp;
+	int experimentalpeakssize = (int)experimentalpeaks.size();
+
+	left = 0;
+	right = experimentalpeakssize - 1;
+	while (left <= right) {
+		middle = (left + right) / 2;
+		if (isInPpmMassErrorTolerance(experimentalpeaks[middle].mz, mzratio, masserrortolerance)) {
+			if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+				if ((experimentalpeaks[middle].relint >= minimumannotationintensityrelative) && (experimentalpeaks[middle].absint >= (double)minimumannotationintensityabsolute)) {
+					if (hintmap.count(experimentalpeaks[middle].id) == 0) {
+						hintmap.insert({experimentalpeaks[middle].id, experimentalpeaks[middle].relint});
+					}
+					else {
+						if (hintmap[experimentalpeaks[middle].id] > experimentalpeaks[middle].relint) {
+							hintmap[experimentalpeaks[middle].id] = experimentalpeaks[middle].relint;
+						}
+					}
+				}
+			}
+			else {
+				if (hintmap.count(experimentalpeaks[middle].id) == 0) {
+					hintmap.insert({experimentalpeaks[middle].id, experimentalpeaks[middle].relint});
+				}
+				else {
+					if (hintmap[experimentalpeaks[middle].id] > experimentalpeaks[middle].relint) {
+						hintmap[experimentalpeaks[middle].id] = experimentalpeaks[middle].relint;
+					}
+				}
+			}
+
+			tmp = middle - 1;
+			while ((tmp >= 0) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, masserrortolerance)) {
+				if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+					if ((experimentalpeaks[tmp].relint >= minimumannotationintensityrelative) && (experimentalpeaks[tmp].absint >= (double)minimumannotationintensityabsolute)) {
+						if (hintmap.count(experimentalpeaks[tmp].id) == 0) {
+							hintmap.insert({experimentalpeaks[tmp].id, experimentalpeaks[tmp].relint});
+						}
+						else {
+							if (hintmap[experimentalpeaks[tmp].id] > experimentalpeaks[tmp].relint) {
+								hintmap[experimentalpeaks[tmp].id] = experimentalpeaks[tmp].relint;
+							}
+						}
+					}
+				}
+				else {
+					if (hintmap.count(experimentalpeaks[tmp].id) == 0) {
+						hintmap.insert({ experimentalpeaks[tmp].id, experimentalpeaks[tmp].relint });
+					}
+					else {
+						if (hintmap[experimentalpeaks[tmp].id] > experimentalpeaks[tmp].relint) {
+							hintmap[experimentalpeaks[tmp].id] = experimentalpeaks[tmp].relint;
+						}
+					}
+				}
+				tmp--;
+			}
+
+			tmp = middle + 1;
+			while ((tmp < experimentalpeakssize) && isInPpmMassErrorTolerance(experimentalpeaks[tmp].mz, mzratio, masserrortolerance)) {
+				if ((minimumannotationintensityrelative > 0) || (minimumannotationintensityabsolute > 0)) {
+					if ((experimentalpeaks[tmp].relint >= minimumannotationintensityrelative) && (experimentalpeaks[tmp].absint >= (double)minimumannotationintensityabsolute)) {
+						if (hintmap.count(experimentalpeaks[tmp].id) == 0) {
+							hintmap.insert({ experimentalpeaks[tmp].id, experimentalpeaks[tmp].relint });
+						}
+						else {
+							if (hintmap[experimentalpeaks[tmp].id] > experimentalpeaks[tmp].relint) {
+								hintmap[experimentalpeaks[tmp].id] = experimentalpeaks[tmp].relint;
+							}
+						}
+					}
+				}
+				else {
+					if (hintmap.count(experimentalpeaks[tmp].id) == 0) {
+						hintmap.insert({ experimentalpeaks[tmp].id, experimentalpeaks[tmp].relint });
+					}
+					else {
+						if (hintmap[experimentalpeaks[tmp].id] > experimentalpeaks[tmp].relint) {
+							hintmap[experimentalpeaks[tmp].id] = experimentalpeaks[tmp].relint;
+						}
+					}
+				}
+				tmp++;
+			}
+
+			return true;			
+		}
+		if (mzratio < experimentalpeaks[middle].mz) {
+			right = middle - 1;
+		}
+		else {
+			left = middle + 1;
+		}
+	}
+
+	return false;
+}

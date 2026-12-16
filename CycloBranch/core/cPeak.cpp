@@ -81,66 +81,6 @@ bool cPeak::empty() {
 }
 
 
-void cPeak::store(ofstream& os) {
-	formula.store(os);
-	storeString(isotopeformula, os);
-	os.write((char *)&isotopeformulaid, sizeof(int));
-	os.write((char *)&mzratio, sizeof(double));
-	os.write((char *)&relativeintensity, sizeof(double));
-	os.write((char *)&absoluteintensity, sizeof(double));
-	storeString(description, os);
-	os.write((char *)&descriptionid, sizeof(int));
-	os.write((char *)&matchedmz, sizeof(double));
-	os.write((char *)&matchedrelativeintensity, sizeof(double));
-	os.write((char *)&matchedabsoluteintensity, sizeof(double));
-	os.write((char *)&matchedppm, sizeof(double));
-	os.write((char *)&iontype, sizeof(eFragmentIonType));
-	os.write((char *)&neutrallosstype, sizeof(int));
-	os.write((char *)&matched, sizeof(int));
-	os.write((char *)&matchedid, sizeof(int));
-	os.write((char *)&charge, sizeof(int));
-	os.write((char *)&rotationid, sizeof(int));
-	os.write((char *)&seriesid, sizeof(int));
-	os.write((char *)&groupid, sizeof(int));
-	os.write((char *)&compoundid, sizeof(int));
-	os.write((char *)&isotope, sizeof(bool));
-	os.write((char *)&removeme, sizeof(bool));
-	os.write((char *)&scrambled, sizeof(bool));
-	os.write((char *)&decoy, sizeof(bool));
-	os.write((char *)&orderid, sizeof(int));
-}
-
-
-void cPeak::load(ifstream& is) {
-	formula.load(is);
-	loadString(isotopeformula, is);
-	is.read((char *)&isotopeformulaid, sizeof(int));
-	is.read((char *)&mzratio, sizeof(double));
-	is.read((char *)&relativeintensity, sizeof(double));
-	is.read((char *)&absoluteintensity, sizeof(double));
-	loadString(description, is);
-	is.read((char *)&descriptionid, sizeof(int));
-	is.read((char *)&matchedmz, sizeof(double));
-	is.read((char *)&matchedrelativeintensity, sizeof(double));
-	is.read((char *)&matchedabsoluteintensity, sizeof(double));
-	is.read((char *)&matchedppm, sizeof(double));
-	is.read((char *)&iontype, sizeof(eFragmentIonType));
-	is.read((char *)&neutrallosstype, sizeof(int));
-	is.read((char *)&matched, sizeof(int));
-	is.read((char *)&matchedid, sizeof(int));
-	is.read((char *)&charge, sizeof(int));
-	is.read((char *)&rotationid, sizeof(int));
-	is.read((char *)&seriesid, sizeof(int));
-	is.read((char *)&groupid, sizeof(int));
-	is.read((char *)&compoundid, sizeof(int));
-	is.read((char *)&isotope, sizeof(bool));
-	is.read((char *)&removeme, sizeof(bool));
-	is.read((char *)&scrambled, sizeof(bool));
-	is.read((char *)&decoy, sizeof(bool));
-	is.read((char *)&orderid, sizeof(int));
-}
-
-
 bool cPeak::equals(cPeak& secondpeak) {
 	if (!formula.equals(secondpeak.formula)) {
 		cout << "formula does not match" << endl;

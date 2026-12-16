@@ -1,6 +1,5 @@
 #include "gui/cGraphWidget.h"
 
-#include <QTextBrowser>
 #include <QVBoxLayout>
 #include <QKeyEvent>
 #include <QIcon>
@@ -59,17 +58,6 @@ void cGraphWidget::updateView(bool reportisomers) {
 void cGraphWidget::closeEvent(QCloseEvent *event) {
 	hide();
 	event->accept();
-}
-
-
-void cGraphWidget::store(ofstream& os) {
-	storeString(htmlstring, os);
-}
-
-
-void cGraphWidget::load(ifstream& is) {
-	loadString(htmlstring, is);
-	textbrowser->setHtml(htmlstring.c_str());
 }
 
 

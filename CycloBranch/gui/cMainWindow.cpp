@@ -17,6 +17,10 @@
 #include <QCloseEvent>
 #include <QClipboard>
 #include <QApplication>
+#include <QFile>
+
+#include <boost/iostreams/filtering_stream.hpp>
+#include <boost/iostreams/filter/zlib.hpp>
 
 
 cMainWindow::cMainWindow() {
@@ -471,8 +475,12 @@ cMainWindow::cMainWindow() {
 	multipledatasetswidget->hide();
 	multipledatasetswidget->getPubChemSearchWidget()->hide();
 	multipledatasetswidget->getPubChemSearchWidget()->setHTML("");
+	multipledatasetswidget->getWikidataSearchWidget()->hide();
+	multipledatasetswidget->getWikidataSearchWidget()->setHTML("");
 	multipledatasetswidget->getDefineCalibrationWidget()->hide();
 	multipledatasetswidget->getCalibrationChartWidget()->hide();
+	multipledatasetswidget->getAISearchWidget()->hide();
+	multipledatasetswidget->getAISearchWidget()->setHTML("");
 	
 	patternsimulatorwidget->hide();
 	formulapredictor->hide();
@@ -1424,7 +1432,7 @@ void cMainWindow::run() {
 					}
 				}
 
-				if (globalpreferences.profilebafprocessingmethod == 1) {
+				if ((globalpreferences.profilebafprocessingmethod == 1) || (globalpreferences.profilebafprocessingmethod == 2)) {
 					localparameters.convertprofiledata = false;
 				}
 
@@ -1468,11 +1476,17 @@ void cMainWindow::run() {
 	chromatogramwindow->hide();
 
 	multipledatasetswidget->deleteTable();
+	multipledatasetswidget->clearDilutionsVector();
+	multipledatasetswidget->clearAdditionalMultipliersVector();
 	multipledatasetswidget->hide();
 	multipledatasetswidget->getPubChemSearchWidget()->hide();
 	multipledatasetswidget->getPubChemSearchWidget()->setHTML("");
+	multipledatasetswidget->getWikidataSearchWidget()->hide();
+	multipledatasetswidget->getWikidataSearchWidget()->setHTML("");
 	multipledatasetswidget->getDefineCalibrationWidget()->hide();
 	multipledatasetswidget->getCalibrationChartWidget()->hide();
+	multipledatasetswidget->getAISearchWidget()->hide();
+	multipledatasetswidget->getAISearchWidget()->setHTML("");
 	multipledatasetsisprepared = false;
 
 	thread->start();
@@ -2306,7 +2320,7 @@ void cMainWindow::exportToHTML() {
 			out << "</head>\n";
 			out << "<body style=\"font-family: Verdana, Arial; font-size: 10pt\">\n";
 
-			out << "<h1><a href=\"https://ms.biomed.cas.cz/cyclobranch/\">" << QString(title.c_str()) << "</a></h1>\n";
+			out << "<h1><a href=\"https://ms.mbu.cas.cz/cyclobranch/\">" << QString(title.c_str()) << "</a></h1>\n";
 
 			if (htmlexportdialog->checkboxparameters->isChecked()) {	
 				out << "<h2>Parameters</h2>\n";
@@ -2600,12 +2614,13 @@ void cMainWindow::showPDFManual() {
 void cMainWindow::saveResultsFile() {
 
 	#if OS_TYPE == WIN
-		string filetypes = appname.toStdString() + " " + appversion.toStdString() + " Results Files (*.res)";
+		string filetypes = appname.toStdString() + " " + appversion.toStdString() + " Results Files (*.zres *.res)";
 	#else
-		string filetypes = "Results Files (*.res)";
+		string filetypes = "Results Files (*.zres *.res)";
 	#endif
 	
 	QString filename = QFileDialog::getSaveFileName(this, tr("Save Results..."), lastdirsaveresults, tr(filetypes.c_str()));
+	regex rx;
 	
 	if (!filename.isEmpty()) {
 		lastdirsaveresults = filename;
@@ -2624,11 +2639,22 @@ void cMainWindow::saveResultsFile() {
 		progress.setValue(0);
 		
 		bool removefile = false;
-		ofstream outfile;
-		outfile.open(filename.toStdString().c_str(), ios::out | ios::binary | ios::trunc);
+		ofstream outfile2;
 
-		if (outfile.is_open()) {
+		outfile2.open(filename.toStdString().c_str(), ios::out | ios::binary | ios::trunc);
+
+		if (outfile2.is_open()) {
 			int size;
+
+			boost::iostreams::filtering_ostream outfile;
+
+			rx = "\\.[zZ][rR][eE][sS]$";
+			// zres
+			if (regex_search(filename.toStdString(), rx)) {
+				outfile.push(boost::iostreams::zlib_compressor());
+			}
+
+			outfile.push(outfile2);
 
 			// write the application name and version
 			QString appinfo = appname + " " + appversion;
@@ -2671,12 +2697,16 @@ void cMainWindow::saveResultsFile() {
 			// store results from PubChem
 			summarytableofmatchedpeaks->getPubChemSearchWidget()->store(outfile);
 			multipledatasetswidget->getPubChemSearchWidget()->store(outfile);
+			multipledatasetswidget->getWikidataSearchWidget()->store(outfile);
+			multipledatasetswidget->getAISearchWidget()->store(outfile);
 
 			// store calibration data
 			multipledatasetswidget->getDefineCalibrationWidget()->store(outfile);
 
 			// close file
-			outfile.close();
+			boost::iostreams::close(outfile);
+
+			//outfile2.close();
 			
 			if (removefile) {
 				QFile::remove(filename);
@@ -2691,20 +2721,31 @@ void cMainWindow::saveResultsFile() {
 
 
 void cMainWindow::openResultsFile() {
-	string filetypes = "Results Files (*.res)";
+	string filetypes = "Results Files (*.zres *.res)";
+	regex rx;
 
 	QString filename = QFileDialog::getOpenFileName(this, tr("Open Results..."), lastdiropenresults, tr(filetypes.c_str()));
 	
 	if (!filename.isEmpty()) {
 		lastdiropenresults = filename;
 
-		ifstream infile;
-		infile.open(filename.toStdString().c_str(), ios::in | ios::binary);
+		ifstream infile2;
+		infile2.open(filename.toStdString().c_str(), ios::in | ios::binary);
 
-		if (infile.is_open()) {
+		if (infile2.is_open()) {
 			int size;
 			string s;
 			cTheoreticalSpectrum theoreticalspectrum;
+
+			boost::iostreams::filtering_istream infile;
+
+			rx = "\\.[zZ][rR][eE][sS]$";
+			// zres
+			if (regex_search(filename.toStdString(), rx)) {
+				infile.push(boost::iostreams::zlib_decompressor());
+			}
+
+			infile.push(infile2);
 
 			// read the application name and version
 			infile.read((char *)&size, sizeof(int));
@@ -2759,7 +2800,11 @@ void cMainWindow::openResultsFile() {
 				msgBox.setText(errstr);
 				msgBox.exec();
 
-				infile.close();
+				// close file
+				boost::iostreams::close(infile);
+
+				//infile2.close();
+
 				return;
 			}
 
@@ -2792,7 +2837,11 @@ void cMainWindow::openResultsFile() {
 				msgBox.setText(errstr);
 				msgBox.exec();
 
-				infile.close();
+				// close file
+				boost::iostreams::close(infile);
+
+				//infile2.close();
+
 				return;
 			}
 
@@ -2806,11 +2855,17 @@ void cMainWindow::openResultsFile() {
 			chromatogramwindow->hide();
 
 			multipledatasetswidget->deleteTable();
+			multipledatasetswidget->clearDilutionsVector();
+			multipledatasetswidget->clearAdditionalMultipliersVector();
 			multipledatasetswidget->hide();
 			multipledatasetswidget->getPubChemSearchWidget()->hide();
 			multipledatasetswidget->getPubChemSearchWidget()->setHTML("");
+			multipledatasetswidget->getWikidataSearchWidget()->hide();
+			multipledatasetswidget->getWikidataSearchWidget()->setHTML("");
 			multipledatasetswidget->getDefineCalibrationWidget()->hide();
 			multipledatasetswidget->getCalibrationChartWidget()->hide();
+			multipledatasetswidget->getAISearchWidget()->hide();
+			multipledatasetswidget->getAISearchWidget()->setHTML("");
 			multipledatasetsisprepared = false;
 			
 			listoftheoreticalspectra.clear();
@@ -2860,6 +2915,41 @@ void cMainWindow::openResultsFile() {
 
 			// load parameters
 			parameters.load(infile, fileversionpart1, fileversionpart2, fileversionpart3);
+
+			if (parameters.peaklistfilenames.size() > 0) {
+				QString newpath = parameters.peaklistfilenames[0].c_str();
+				QString origpath = parameters.peaklistfilenames[0].c_str();
+				while (!QFile(newpath).exists()) {
+					bool ok;
+					newpath = QInputDialog::getText(this, tr("Fix data path(s)..."), tr("The data path was not found. Would you like to fix it ?\nThe change will be applied to all loaded paths."), QLineEdit::Normal, origpath, &ok);
+
+					if (ok && !newpath.isEmpty() && QFile(newpath).exists()) {
+						int posorig = origpath.size() - 1;
+						int posnew = newpath.size() - 1;
+						while ((posorig > 0) && (posnew > 0) && (origpath[posorig] == newpath[posnew])) {
+							posorig--;
+							posnew--;
+						}
+						if (origpath[posorig] != newpath[posnew]) {
+							posorig++;
+							posnew++;
+						}
+
+						for (size_t i = 0; i < parameters.peaklistfilenames.size(); i++) {
+							parameters.peaklistfilenames[i].replace(0, posorig, newpath.toStdString(), 0, posnew);
+							//cout << origpath.toStdString() << endl;
+							//cout << newpath.toStdString() << endl;
+							//cout << posorig << " " << posnew << endl;
+						}
+						//cout << endl;
+					}
+
+					if (!ok) {
+						break;
+					}
+				}
+			}
+
 			parameterswidget->setAndRestoreParameters(parameters);
 
 			if ((parameters.mode == dereplication) || (parameters.mode == compoundsearch)) {
@@ -2935,6 +3025,20 @@ void cMainWindow::openResultsFile() {
 				multipledatasetswidget->getPubChemSearchWidget()->setHTML("");
 			}
 
+			if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 61)) {
+				multipledatasetswidget->getWikidataSearchWidget()->load(infile);
+			}
+			else {
+				multipledatasetswidget->getWikidataSearchWidget()->setHTML("");
+			}
+
+			if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 118)) {
+				multipledatasetswidget->getAISearchWidget()->load(infile);
+			}
+			else {
+				multipledatasetswidget->getAISearchWidget()->setHTML("");
+			}
+
 			if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 14)) {
 				multipledatasetswidget->getDefineCalibrationWidget()->load(infile, fileversionpart1, fileversionpart2, fileversionpart3);
 			}
@@ -2943,7 +3047,9 @@ void cMainWindow::openResultsFile() {
 			}
 
 			// close file
-			infile.close();
+			boost::iostreams::close(infile);
+
+			//infile2.close();
 		}
 	
 	}

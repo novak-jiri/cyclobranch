@@ -21,6 +21,22 @@ double getGaussianAreas(vector<double>& sigmas, vector<double>& heights) {
 }
 
 
+void getGaussianAreasVector(vector<double>& sigmas, vector<double>& heights, vector<double>& areas) {
+	areas.clear();
+
+	if (sigmas.size() != heights.size()) {
+		return;
+	}
+
+	double area;
+	size_t size = sigmas.size();
+	for (size_t i = 0; i < size; i++) {
+		area = getGaussianArea(sigmas[i], heights[i]);
+		areas.push_back(area);
+	}
+}
+
+
 double getExponentiallyModifiedGaussianArea(double x, double h, double ny, double sigma, double tau, bool fronting) {
 	if (sigma == 0) {
 		return 0;
@@ -91,6 +107,22 @@ double getExponentiallyModifiedGaussianAreas(vector<double>& xvalues, vector<dou
 	}
 
 	return area;
+}
+
+
+void getExponentiallyModifiedGaussianAreasVector(vector<double>& xvalues, vector<double>& heights, vector<double>& nys, vector<double>& sigmas, vector<double>& taus, bool fronting, vector<double>& areas) {
+	areas.clear();
+
+	if ((sigmas.size() != xvalues.size()) || (sigmas.size() != heights.size()) || (sigmas.size() != nys.size()) || (sigmas.size() != taus.size())) {
+		return;
+	}
+
+	double area = 0;
+	size_t size = sigmas.size();
+	for (size_t i = 0; i < size; i++) {
+		area = getExponentiallyModifiedGaussianArea(xvalues[i], heights[i], nys[i], sigmas[i], taus[i], fronting);
+		areas.push_back(area);
+	}
 }
 
 
@@ -973,6 +1005,7 @@ cChromatogramWindowWidget::cChromatogramWindowWidget(cTheoreticalSpectrumList& l
 	ticchromatogram.clear();
 	eicchromatogram.clear();
 	rtimes.clear();
+	rtunit = 1;
 
 	currentscale = 1;
 	factor = 0.2;
@@ -1109,6 +1142,7 @@ void cChromatogramWindowWidget::recalculateTICChromatogram(int activefileid) {
 	spectrumcount = listoftheoreticalspectra->size(activefileid);
 
 	rtimes.clear();
+	rtunit = 1;
 	
 	QProgressDialog progress("Updating...", /*"Cancel"*/0, 0, spectrumcount, this);
 	progress.setMinimumWidth(250);
@@ -1132,6 +1166,10 @@ void cChromatogramWindowWidget::recalculateTICChromatogram(int activefileid) {
 		ticchromatogram.add(chromatogrampeak);
 
 		rtimes[i] = listoftheoreticalspectra->get(activefileid, i).getExperimentalSpectrum().getRetentionTime();
+
+		if (i == 0) {
+			rtunit = listoftheoreticalspectra->get(activefileid, 0).getExperimentalSpectrum().getRetentionTimeUnit();
+		}
 
 		progress.setValue(i);
 	}
@@ -2048,6 +2086,77 @@ void cChromatogramWindowWidget::redrawScene() {
 	if (!hideeic) {
 		simpletext = scene->addSimpleText("EIC", myFont);
 		simpletext->setPos(brect.x() - 50, brect.y() - 35);
+		simpletext->setBrush(Qt::red);
+	}
+
+	if (rawdatastate && !hideeic && (maxscan > minscan - 1)) {
+		nys.clear();
+		sigmas.clear();
+		as.clear();
+		bases.clear();
+		taus.clear();
+
+		calculateGaussianParameters(eicchromatogram, rtimes, rtunit, true, true, nys, sigmas, as);
+
+		if (peakshape > 0) {
+			calculateExponentialParameters(eicchromatogram, rtimes, rtunit, true, true, fronting, 1.0, bases, taus);
+		}
+
+		double maxheight = 0;
+		int tmpsize = eicchromatogram.size();
+		for (int i = 0; i < tmpsize; i++) {
+			if (eicchromatogram[i].absoluteintensity > maxheight) {
+				maxheight = eicchromatogram[i].absoluteintensity;
+			}
+		}
+
+		tmpsize = (int)nys.size();
+		for (int i = 0; i < tmpsize; i++) {
+			if (as[i] > 2 * maxheight) {
+				nys[i] = 0;
+				sigmas[i] = 0;
+				as[i] = 0;
+			}
+		}
+
+		vector<double> areasvector;
+		if (peakshape == 0) {
+			getGaussianAreasVector(sigmas, as, areasvector);
+		}
+		else {
+			getExponentiallyModifiedGaussianAreasVector(nys, as, nys, sigmas, taus, fronting, areasvector);
+		}
+
+		QString area;
+		
+		area = "Area (in parts): ";
+		//cout << area.toStdString() << endl;
+		for (size_t i = 0; i < areasvector.size(); i++) {
+			area += QString::number(areasvector[i], 'f', 0);
+			//cout << QString::number(areasvector[i], 'f', 0).toStdString() << endl;
+			if (i < areasvector.size() - 1) {
+				area += ", ";
+			}
+		}
+		//cout << endl;
+		
+		simpletext = scene->addSimpleText(area, myFont);
+		simpletext->setPos(brect.x() - 50, brect.y() - 20);
+		simpletext->setBrush(Qt::red);
+
+		double areavalue;
+		if (peakshape == 0) {
+			areavalue = getGaussianAreas(sigmas, as);
+		}
+		else {
+			areavalue = getExponentiallyModifiedGaussianAreas(nys, as, nys, sigmas, taus, fronting);
+		}
+
+		area = "Area (total): ";
+		area += QString::number(areavalue, 'f', 0);
+
+		simpletext = scene->addSimpleText(area, myFont);
+		simpletext->setPos(brect.x() - 50, brect.y() - 5);
 		simpletext->setBrush(Qt::red);
 	}
 

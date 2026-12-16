@@ -91,6 +91,70 @@ double calculateLOQ(double a, vector<double> xvalues, vector<double> yvalues) {
 }
 
 
+double computeExpGrowthDecay(double x, double a, double b) {
+	return a * pow(econst, b * x);
+}
+
+
+double computeLinear(double x, double a, double b) {
+	return a * x + b;
+}
+
+
+double computeGompertz(double x, double a, double b, double c) {
+	return a * pow(econst, -b * pow(econst, -c * x));
+}
+
+
+double computeGompertzDiff(double x, double a1, double b1, double c1, double a2, double b2, double c2) {
+	return computeGompertz(x, a1, b1, c1) - computeGompertz(x, a2, b2, c2);
+}
+
+
+double computeGompertzError(vector<double>& xvalues, vector<double>& yvalues, double a, double b, double c) {
+	if (xvalues.size() != yvalues.size()) {
+		return DBL_MAX;
+	}
+
+	double err = 0;
+	double tmp;
+	size_t size = xvalues.size();
+	for (size_t i = 0; i < size; i++) {
+		tmp = yvalues[i] - computeGompertz(xvalues[i], a, b, c);
+		err += tmp * tmp;
+	}
+
+	return err;
+}
+
+
+double computeGompertzDiffError(vector<double>& xvalues, vector<double>& yvalues, double a1, double b1, double c1, double a2, double b2, double c2) {
+	if (xvalues.size() != yvalues.size()) {
+		return DBL_MAX;
+	}
+
+	double err = 0;
+	double tmp;
+	size_t size = xvalues.size();
+	for (size_t i = 0; i < size; i++) {
+		tmp = yvalues[i] - computeGompertzDiff(xvalues[i], a1, b1, c1, a2, b2, c2);
+		err += tmp * tmp;
+	}
+
+	return err;
+}
+
+
+double computeGompertzSecondDerivation(double x, double a, double b, double c) {
+	return a * b * c * c * pow(econst, -c * x) * ((b * pow(econst, -c * x) - 1) * pow(econst, -b * pow(econst, -c * x)));
+}
+
+
+double computeGompertzSecondDerivationDiff(double x, double a1, double b1, double c1, double a2, double b2, double c2) {
+	return computeGompertzSecondDerivation(x, a1, b1, c1) - computeGompertzSecondDerivation(x, a2, b2, c2);
+}
+
+
 cCalibrationChartScene::cCalibrationChartScene(QWidget* parent) {
 	this->parent = parent;
 	origwidth = 0;
@@ -100,6 +164,13 @@ cCalibrationChartScene::cCalibrationChartScene(QWidget* parent) {
 	oldheight.clear();
 
 	graphtype = 0;
+	graphitemtype = 0;
+	itemsize_0 = 8;
+	itemsize_1 = 16;
+	itemsize_2 = 16;
+	//graphvaluetype = 0;
+	connectiontype = 0;
+	linecolorstate = 0;
 
 	currentscale = 1;
 	factor = 0.2;
@@ -120,23 +191,69 @@ cCalibrationChartScene::cCalibrationChartScene(QWidget* parent) {
 
 	equationtype = 0;
 
-	a = 1;
-	b = 0;
+	cala = 1;
+	calb = 0;
 
-	xvalues.clear();
-	yvalues.clear();
+	calibrationxvalues.clear();
+	calibrationyvalues.clear();
+
+	calibrationmedvectory.clear();
+
+	calibrationyvaluesmedian.clear();
+	calibrationyvaluesmedianq1.clear();
+	calibrationyvaluesmedianq3.clear();
+	calibrationyvaluesmedianmin.clear();
+	calibrationyvaluesmedianmax.clear();
 
 	sd.clear();
+
+	calibrationcolorsvalues.clear();
 
 	datax.clear();
 	datay.clear();
 
-	datasd.clear();
+	datamedvectorx.clear();
+	datamedvectory.clear();
+
+	dataxmedian.clear();
+	dataxmedianq1.clear();
+	dataxmedianq3.clear();
+	dataxmedianmin.clear();
+	dataxmedianmax.clear();
+
+	dataymedian.clear();
+	dataymedianq1.clear();
+	dataymedianq3.clear();
+	dataymedianmin.clear();
+	dataymedianmax.clear();
+
+	dataxsd.clear();
+	dataysd.clear();
 	datagroups.clear();
 
+	datacolorvalues.clear();
 	datatimevalues.clear();
 
+	columnnumbers.clear();
+
+	hidelegend = false;
 	hidelabels = false;
+
+	parametersa.clear();
+	parametersb.clear();
+	parametersc.clear();
+
+	parametersa2.clear();
+	parametersb2.clear();
+	parametersc2.clear();
+
+	parameterdecay = false;
+
+	colorgroupswithvaluesaverage.clear();
+	colorgroupswithvaluesmedian.clear();
+	colorgroupsvector.clear();
+
+	currentselection.clear();
 
 	scene = new QGraphicsScene(this);
 
@@ -188,13 +305,34 @@ void cCalibrationChartScene::initialize() {
 
 	originalmatrix = matrix();
 
+	calibrationcolorsvalues.clear();
+
 	datax.clear();
 	datay.clear();
 
-	datasd.clear();
+	datamedvectorx.clear();
+	datamedvectory.clear();
+
+	dataxmedian.clear();
+	dataxmedianq1.clear();
+	dataxmedianq3.clear();
+	dataxmedianmin.clear();
+	dataxmedianmax.clear();
+
+	dataymedian.clear();
+	dataymedianq1.clear();
+	dataymedianq3.clear();
+	dataymedianmin.clear();
+	dataymedianmax.clear();
+
+	dataxsd.clear();
+	dataysd.clear();
 	datagroups.clear();
 
+	datacolorvalues.clear();
 	datatimevalues.clear();
+
+	columnnumbers.clear();
 
 	redrawScene();
 }
@@ -271,20 +409,34 @@ void cCalibrationChartScene::exportToPNG(QString filename) {
 }
 
 
+void cCalibrationChartScene::hideLegend(bool state) {
+	hidelegend = state;
+	redrawScene();
+}
+
+
 void cCalibrationChartScene::hideLabels(bool state) {
 	hidelabels = state;
 	redrawScene();
 }
 
 
-void cCalibrationChartScene::setLineParameters(int equationtype, double a, double b, vector<double> xvalues, vector<double> yvalues, vector<double> sd) {
+void cCalibrationChartScene::setLineParameters(int equationtype, double a, double b, vector<double> xvalues, vector<double> yvalues, vector< vector<double> > medvectory, vector<double> yvaluesmedian, vector<double> yvaluesmedianq1, vector<double> yvaluesmedianq3, vector<double> yvaluesmedianmin, vector<double> yvaluesmedianmax, vector<double> sd) {
 	this->equationtype = equationtype;
 
-	this->a = a;
-	this->b = b;
+	this->cala = a;
+	this->calb = b;
 
-	this->xvalues = xvalues;
-	this->yvalues = yvalues;
+	this->calibrationxvalues = xvalues;
+	this->calibrationyvalues = yvalues;
+
+	this->calibrationmedvectory = medvectory;
+
+	this->calibrationyvaluesmedian = yvaluesmedian;
+	this->calibrationyvaluesmedianq1 = calibrationyvaluesmedianq1;
+	this->calibrationyvaluesmedianq3 = calibrationyvaluesmedianq3;
+	this->calibrationyvaluesmedianmin = calibrationyvaluesmedianmin;
+	this->calibrationyvaluesmedianmax = calibrationyvaluesmedianmax;
 
 	this->sd = sd;
 
@@ -292,14 +444,76 @@ void cCalibrationChartScene::setLineParameters(int equationtype, double a, doubl
 }
 
 
-void cCalibrationChartScene::setData(vector<double> datax, vector<double> datay, vector<double> datasd, vector<string> datagroups, vector<int> datatimevalues) {
+void cCalibrationChartScene::setData(vector<QColor>& calibrationcolorsvalues, vector<double>& datax, vector<double>& datay, vector< vector<double> >& medvectorx, vector< vector<double> >& medvectory, vector<double>& dataxmedian, vector<double>& dataxmedianq1, vector<double>& dataxmedianq3, vector<double>& dataxmedianmin, vector<double>& dataxmedianmax, vector<double>& dataymedian, vector<double>& dataymedianq1, vector<double>& dataymedianq3, vector<double>& dataymedianmin, vector<double>& dataymedianmax, vector<double>& dataxsd, vector<double>& dataysd, vector<string>& datagroups, vector<QColor>& datacolorvalues, vector<int>& datatimevalues, string& currentselection) {
+	this->calibrationcolorsvalues = calibrationcolorsvalues;
+	
 	this->datax = datax;
 	this->datay = datay;
 
-	this->datasd = datasd;
+	this->datamedvectorx = medvectorx;
+	this->datamedvectory = medvectory;
+
+	this->dataxmedian = dataxmedian;
+	this->dataxmedianq1 = dataxmedianq1;
+	this->dataxmedianq3 = dataxmedianq3;
+	this->dataxmedianmin = dataxmedianmin;
+	this->dataxmedianmax = dataxmedianmax;
+
+	this->dataymedian = dataymedian;
+	this->dataymedianq1 = dataymedianq1;
+	this->dataymedianq3 = dataymedianq3;
+	this->dataymedianmin = dataymedianmin;
+	this->dataymedianmax = dataymedianmax;
+
+	this->dataxsd = dataxsd;
+	this->dataysd = dataysd;
 	this->datagroups = datagroups;
 
+	this->datacolorvalues = datacolorvalues;
 	this->datatimevalues = datatimevalues;
+
+	this->currentselection = currentselection;
+
+	// for the visualization of metabolic curves
+	string colorname;
+	colorgroupswithvaluesaverage.clear();
+	colorgroupswithvaluesmedian.clear();
+	colorgroupsvector.clear();
+
+	bool colorexists;
+	if ((datax.size() == datacolorvalues.size()) && (dataxmedian.size() == datacolorvalues.size())) {
+		for (int i = 0; i < (int)datax.size(); i++) {
+			colorname = datacolorvalues[i].name().toStdString();
+			colorgroupswithvaluesaverage[colorname].push_back(make_pair((double)datatimevalues[i], datax[i]));
+			colorgroupswithvaluesmedian[colorname].push_back(make_pair((double)datatimevalues[i], dataxmedian[i]));
+
+			colorexists = false;
+			for (int j = 0; j < (int)colorgroupsvector.size(); j++) {
+				if (datacolorvalues[i] == colorgroupsvector[j]) {
+					colorexists = true;
+					break;
+				}
+			}
+			if (!colorexists) {
+				colorgroupsvector.push_back(datacolorvalues[i]);
+			}
+		}
+	}
+
+	size_t size = datacolorvalues.size();
+	columnnumbers.resize(size, -1);
+	for (size_t i = 0; i < size; i++) {
+		for (size_t j = 0; j < colorgroupsvector.size(); j++) {
+			if (datacolorvalues[i] == colorgroupsvector[j]) {
+				columnnumbers[i] = (int)j;
+			}
+		}
+	}
+
+	//for (size_t i = 0; i < size; i++) {
+	//	cout << i << " " << columnnumbers[i] << endl;
+	//}
+	//cout << endl;
 
 	if (graphtype == 0) {
 		minxvalue = 0;
@@ -319,6 +533,12 @@ void cCalibrationChartScene::setData(vector<double> datax, vector<double> datay,
 	}
 
 	redrawScene();
+
+	emit updateXValueInterval(minxvalue, maxxvalue);
+
+	if ((connectiontype >= 2) && (connectiontype <= 8)) {
+		setConnectionType(connectiontype);
+	}
 }
 
 
@@ -328,19 +548,292 @@ void cCalibrationChartScene::setGraphType(int type) {
 }
 
 
+void cCalibrationChartScene::setGraphItemType(int type) {
+	graphitemtype = type;
+	redrawScene();
+}
+
+/*
+void cCalibrationChartScene::setGraphValueType(int type) {
+	graphvaluetype = type;
+
+	// update values if switched between average and median
+	setConnectionType(connectiontype);
+
+	redrawScene();
+}
+*/
+
+void cCalibrationChartScene::setConnectionType(int type) {
+	connectiontype = type;
+
+	double outa;
+	double outb;
+	double outc;
+
+	double outa2;
+	double outb2;
+	double outc2;
+
+	parametersa.clear();
+	parametersb.clear();
+	parametersc.clear();
+
+	parametersa2.clear();
+	parametersb2.clear();
+	parametersc2.clear();
+
+	string name;
+
+	switch (connectiontype) {
+		case 0:
+			break;
+		case 1:
+			break;
+		case 2:
+			parameterdecay = false;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateExpParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 1:
+						calculateExpParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 2:
+						calculateExpParameters(colorgroupswithvaluesmedian[name], 10, outa, outb);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+			}
+			break;
+		case 3:
+			parameterdecay = true;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateExpParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 1:
+						calculateExpParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 2:
+						calculateExpParameters(colorgroupswithvaluesmedian[name], 10, outa, outb);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+			}
+			break;
+		case 4:
+			parameterdecay = false;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateGompertzParameters(colorgroupswithvaluesaverage[name], outa, outb, outc);
+						break;
+					case 1:
+						calculateGompertzParameters(colorgroupswithvaluesaverage[name], outa, outb, outc);
+						break;
+					case 2:
+						calculateGompertzParameters(colorgroupswithvaluesmedian[name], outa, outb, outc);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+				parametersc.push_back(outc);
+			}
+			break;
+		case 5:
+			parameterdecay = true;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateGompertzParameters(colorgroupswithvaluesaverage[name], outa, outb, outc);
+						break;
+					case 1:
+						calculateGompertzParameters(colorgroupswithvaluesaverage[name], outa, outb, outc);
+						break;
+					case 2:
+						calculateGompertzParameters(colorgroupswithvaluesmedian[name], outa, outb, outc);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+				parametersc.push_back(outc);
+			}
+			break;
+		case 6:
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateGompertzDiffParameters(colorgroupswithvaluesaverage[name], outa, outb, outc, outa2, outb2, outc2);
+						break;
+					case 1:
+						calculateGompertzDiffParameters(colorgroupswithvaluesaverage[name], outa, outb, outc, outa2, outb2, outc2);
+						break;
+					case 2:
+						calculateGompertzDiffParameters(colorgroupswithvaluesmedian[name], outa, outb, outc, outa2, outb2, outc2);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+				parametersc.push_back(outc);
+				parametersa2.push_back(outa2);
+				parametersb2.push_back(outb2);
+				parametersc2.push_back(outc2);
+			}
+			break;
+		case 7:
+			parameterdecay = false;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateLinearParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 1:
+						calculateLinearParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 2:
+						calculateLinearParameters(colorgroupswithvaluesmedian[name], 10, outa, outb);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+			}
+			break;
+		case 8:
+			parameterdecay = true;
+			for (auto& it : colorgroupsvector) {
+				name = it.name().toStdString();
+				switch (graphitemtype) {
+					case 0:
+						calculateLinearParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 1:
+						calculateLinearParameters(colorgroupswithvaluesaverage[name], 10, outa, outb);
+						break;
+					case 2:
+						calculateLinearParameters(colorgroupswithvaluesmedian[name], 10, outa, outb);
+						break;
+					default:
+						break;
+				}
+				parametersa.push_back(outa);
+				parametersb.push_back(outb);
+			}
+			break;
+		default:
+			break;
+	}
+
+	redrawScene();
+}
+
+
+void cCalibrationChartScene::setLineColorState(int state) {
+	linecolorstate = state;
+	redrawScene();
+}
+
+
+void cCalibrationChartScene::setItemSize(int size) {
+	switch (graphitemtype) {
+		case 0:
+			itemsize_0 = size;
+			break;
+		case 1:
+			itemsize_1 = size;
+			break;
+		case 2:
+			itemsize_2 = size;
+			break;
+		default:
+			break;
+	}
+	redrawScene();
+}
+
+
+int cCalibrationChartScene::getItemSize() {
+	switch (graphitemtype) {
+		case 0:
+			return itemsize_0;
+		case 1:
+			return itemsize_1;
+		case 2:
+			return itemsize_2;
+		default:
+			break;
+	}
+	return 0;
+}
+
+
 double cCalibrationChartScene::getMaximumConcentration() {
+	if ((calibrationxvalues.size() != sd.size()) || (datax.size() != dataxsd.size()) || (dataxmedian.size() != datax.size())) {
+		return 0;
+	}
+
 	double value = 0;
-	for (auto it : xvalues) {
-		if (it > value) {
-			value = it;
-		}
+	double xsd;
+	size_t size;
+
+	switch (graphitemtype) {
+		case 0:
+		case 1:
+			size = calibrationxvalues.size();
+			for (size_t i = 0; i < size; i++) {
+				xsd = 0;
+				if (cala != 0) {
+					xsd = (sd[i] - calb) / cala;
+				}
+
+				if (calibrationxvalues[i] + xsd > value) {
+					value = calibrationxvalues[i] + xsd;
+				}
+			}
+
+			size = datax.size();
+			for (size_t i = 0; i < size; i++) {
+				if (datax[i] + dataxsd[i] > value) {
+					value = datax[i] + dataxsd[i];
+				}
+			}
+			break;
+		case 2:
+			size = dataxmedianmax.size();
+			for (size_t i = 0; i < size; i++) {
+				if (dataxmedianmax[i] > value) {
+					value = dataxmedianmax[i];
+				}
+			}
+			break;
+		default:
+			break;
 	}
-	for (auto it : datax) {
-		if (it > value) {
-			value = it;
-		}
-	}
-	return value;
+	
+	// fixed to see the top of SD line in the graph
+	return value * 1.05;
 }
 
 
@@ -355,6 +848,567 @@ int cCalibrationChartScene::getMaximumCollectionTime() {
 }
 
 
+void cCalibrationChartScene::calculateExpParameters(vector<pair<double, double> >& xyvalues, int iterations, double& outa, double& outb) {
+	if (xyvalues.size() < 2) {
+		return;
+	}
+
+	vector<double> x;
+	vector<double> y;
+
+	for (auto& it : xyvalues) {
+		x.push_back(it.first);
+		y.push_back(it.second);
+	}
+
+	//if (parameterdecay) {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second <= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+	//else {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second >= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+
+	if (y.size() < 2) {
+		return;
+	}
+
+	long double a, b;
+
+	long double sumy2;
+	long double sumxy2;
+	long double sumx2y2;
+
+	long double sumy2lny;
+	long double sumxy2lny;
+
+	long double y2;
+	long double tmp;
+
+	int xsize;
+
+	outa = 0;
+	outb = 0;
+
+	double S;
+	double oldS = DBL_MAX;
+	double olda, oldb;
+
+	for (int i = 0; i < iterations; i++) {
+
+		sumy2 = 0;
+		sumxy2 = 0;
+		sumx2y2 = 0;
+
+		sumy2lny = 0;
+		sumxy2lny = 0;
+
+		y2 = 0;
+
+		xsize = (int)x.size();
+		for (int j = 0; j < xsize; j++) {
+			if (y[j] <= 0) {
+				outa = 0;
+				outb = 0;
+				return;
+			}
+
+			if (i == 0) {
+				y2 = y[j] * y[j];
+			}
+			else {
+				y2 = pow(econst, a + b * x[j]);
+				y2 *= y2;
+			}
+
+			sumy2 += y2;
+			sumxy2 += x[j] * y2;
+			sumx2y2 += x[j] * x[j] * y2;
+
+			sumy2lny += y2 * log(y[j]);
+			sumxy2lny += x[j] * y2 * log(y[j]);
+		}
+
+		a = sumxy2 * sumxy2lny - sumy2lny * sumx2y2;
+		tmp = sumxy2 * sumxy2 - sumy2 * sumx2y2;
+		if (tmp == 0) {
+			outa = 0;
+			outb = 0;
+			return;
+		}
+		a /= tmp;
+
+		b = sumy2lny - a * sumy2;
+		tmp = sumxy2;
+		if (tmp == 0) {
+			outa = 0;
+			outb = 0;
+			return;
+		}
+		b /= tmp;
+
+		//cout << "a: " << a << " b: " << b << endl;
+
+		outa = pow(econst, a);
+		outb = b;
+
+		//cout << "A: " << expparametera << " B: " << expparameterb << endl;
+
+		S = 0;
+		for (int j = 0; j < xsize; j++) {
+			tmp = y[j] - computeExpGrowthDecay(x[j], outa, outb);
+			S += tmp * tmp;
+		}
+
+		//cout << "iteration: " << i + 1 << ", ";
+		//cout << "S: " << S << ", oldS: " << oldS << endl << endl;
+
+		if (i > 0) {
+			if (oldS <= S) {
+				outa = olda;
+				outb = oldb;
+				break;
+			}
+		}
+
+		olda = outa;
+		oldb = outb;
+		oldS = S;
+	}
+
+	if (parameterdecay && (outb >= 0)) {
+		outa = 0;
+		outb = 0;
+	}
+
+	if (!parameterdecay && (outb <= 0)) {
+		outa = 0;
+		outb = 0;
+	}
+}
+
+
+void cCalibrationChartScene::calculateGompertzParameters(vector<pair<double, double> >& xyvalues, double& outa, double& outb, double& outc) {
+	if (xyvalues.size() < 2) {
+		return;
+	}
+
+	vector<double> x;
+	vector<double> y;
+
+	double amax = 0;
+
+	for (auto& it : xyvalues) {
+		x.push_back(it.first);
+		y.push_back(it.second);
+		if (it.second > amax) {
+			amax = it.second;
+		}
+	}
+
+	//if (parameterdecay) {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second <= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//			if (it.second > amax) {
+	//				amax = it.second;
+	//			}
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+	//else {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second >= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//			if (it.second > amax) {
+	//				amax = it.second;
+	//			}
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+
+	if (y.size() < 2) {
+		return;
+	}
+
+	double a, b, c, besterr;
+
+	double astart, aend, astep;
+	double bstart, bend, bstep;
+	double cstart, cend, cstep;
+
+	if (!parameterdecay) {
+		if (y[0] / amax <= 0) {
+			outa = 0;
+			outb = 0;
+			outc = 0;
+			return;
+		}
+
+		a = amax;
+		b = -log(y[0] / amax);
+		c = 0.1;
+
+		besterr = computeGompertzError(x, y, a, b, c);
+
+		astart = amax;
+		aend = 2 * amax;
+		astep = 0.01 * amax;
+
+		bstart = x[0];
+		bend = x.back();
+		bstep = fabs(bend - bstart) / 100.0;
+
+		cstart = 0.01;
+		cend = 1.0;
+		cstep = 0.01;
+	}
+	else {
+		a = 0;
+		b = 0;
+		c = 0;
+
+		besterr = DBL_MAX;
+
+		astart = amax;
+		aend = 5 * amax;
+		astep = 0.01 * aend;
+
+		bstart = 0;
+		bend = 1;
+		bstep = bend / 100.0;
+
+		cstart = -1;
+		cend = -0.01;
+		cstep = 0.01;
+	}
+
+	if ((astep == 0) || (bstep == 0) || (cstep == 0)) {
+		return;
+	}
+
+	double currerr;
+	for (double aa = astart; aa <= aend; aa += astep) {
+		for (double bb = bstart; bb <= bend; bb += bstep) {
+			for (double cc = cstart; cc <= cend; cc += cstep) {
+				currerr = computeGompertzError(x, y, aa, bb, cc);
+				if (currerr < besterr) {
+					a = aa;
+					b = bb;
+					c = cc;
+
+					besterr = currerr;
+				}
+			}
+		}
+	}
+
+	//cout << "err: " << besterr << ", a: " << a << ", b: " << b << ", c: " << c << endl;
+
+	outa = a;
+	outb = b;
+	outc = c;
+
+	if (parameterdecay && (outc >= 0)) {
+		outa = 0;
+		outb = 0;
+		outc = 0;
+	}
+
+	if (!parameterdecay && (outc <= 0)) {
+		outa = 0;
+		outb = 0;
+		outc = 0;
+	}
+}
+
+
+void cCalibrationChartScene::calculateGompertzDiffParameters(vector<pair<double, double> >& xyvalues, double& outa1, double& outb1, double& outc1, double& outa2, double& outb2, double& outc2) {
+	if (xyvalues.size() < 3) {
+		return;
+	}
+
+	vector<double> x;
+	vector<double> y;
+
+	double amax = 0;
+
+	for (auto& it : xyvalues) {
+		x.push_back(it.first);
+		y.push_back(it.second);
+		if (it.second > amax) {
+			amax = it.second;
+		}
+	}
+
+	double a, b1, c1, b2, c2, besterr;
+
+	double astart, aend, astep;
+	double bstart1, bend1, bstep1;
+	double cstart1, cend1, cstep1;
+	double bstart2, bend2, bstep2;
+	double cstart2, cend2, cstep2;
+
+	double granularity = 32.0;
+
+	besterr = DBL_MAX;
+
+	astart = amax;
+	aend = 2 * amax;
+	astep = fabs(aend - astart) / granularity;
+
+	bstart1 = x[0];
+	bend1 = x.back();
+	bstep1 = fabs(bend1 - bstart1) / granularity;
+
+	cstart1 = 0.01;
+	cend1 = 0.5;
+	cstep1 = fabs(cend1 - cstart1) / granularity;
+
+	bstart2 = x[0];
+	bend2 = x.back();
+	bstep2 = fabs(bend2 - bstart2) / granularity;
+
+	cstart2 = 0.01;
+	cend2 = 0.5;
+	cstep2 = fabs(cend2 - cstart2) / granularity;
+
+	if ((astep == 0) || (bstep1 == 0) || (cstep1 == 0) || (bstep2 == 0) || (cstep2 == 0)) {
+		return;
+	}
+
+	double currerr;
+	for (double aa = aend; aa >= astart; aa -= astep) {
+		if (aa / amax < 1.75) {
+			break;
+		}
+
+		//cout << aa << endl;
+
+		for (double bb1 = bstart1; bb1 <= bend1; bb1 += bstep1) {
+
+			for (double bb2 = bb1; bb2 >= bstart2; bb2 -= bstep2) {
+
+				if (bb1 / bb2 > 2.0) {
+					break;
+				}
+
+				for (double cc1 = cstart1; cc1 <= cend1; cc1 += cstep1) {		
+
+					for (double cc2 = cc1; cc2 >= cstart2; cc2 -= cstep2) {
+
+						if (cc1 / cc2 > 2.0) {
+							break;
+						}
+
+						currerr = computeGompertzDiffError(x, y, aa, bb1, cc1, aa, bb2, cc2);
+						
+						if (currerr < besterr) {
+							a = aa;
+							b1 = bb1;
+							c1 = cc1;
+							b2 = bb2;
+							c2 = cc2;
+
+							besterr = currerr;
+
+							//cout << "err: " << besterr << ", a: " << a << ", b1: " << b1 << ", c1: " << c1 << ", b2: " << b2 << ", c2: " << c2 << endl;
+							//cout << "b1/b2 ratio: " << b1 / b2 << endl;
+							//cout << "c1/c2 ratio: " << c1 / c2 << endl;
+						}
+
+					}
+
+				}
+
+			}
+
+		}
+
+	}
+
+	outa1 = a;
+	outb1 = b1;
+	outc1 = c1;
+	outa2 = a;
+	outb2 = b2;
+	outc2 = c2;
+}
+
+
+void cCalibrationChartScene::calculateLinearParameters(vector<pair<double, double> >& xyvalues, int iterations, double& outa, double& outb) {
+	if (xyvalues.size() < 2) {
+		return;
+	}
+
+	vector<double> x;
+	vector<double> y;
+
+	for (auto& it : xyvalues) {
+		x.push_back(it.first);
+		y.push_back(it.second);
+	}
+
+	//if (parameterdecay) {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second <= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+	//else {
+	//	for (auto& it : xyvalues) {
+	//		if ((y.size() == 0) || (it.second >= y.back())) {
+	//			x.push_back(it.first);
+	//			y.push_back(it.second);
+	//		}
+	//		else {
+	//			break;
+	//		}
+	//	}
+	//}
+
+	if (y.size() < 2) {
+		return;
+	}
+
+	outa = 0;
+	outb = 0;
+
+	double sumy2;
+
+	double sumx;
+	double sumx2;
+
+	double sumy;
+	double sumxy;
+
+	double y2;
+	double tmp;
+
+	double S;
+	double oldS = DBL_MAX;
+	double olda, oldb;
+
+	int size = (int)x.size();
+
+	for (int i = 0; i < iterations; i++) {
+
+		sumy2 = 0;
+
+		sumx = 0;
+		sumx2 = 0;
+
+		sumy = 0;
+		sumxy = 0;
+
+		y2 = 0;
+
+		for (int j = 0; j < size; j++) {
+			if (i == 0) {
+				y2 = y[j] * y[j];
+			}
+			else {
+				y2 = outa * x[j] + outb;
+				y2 *= y2;
+			}
+
+			sumy2 += y2;
+
+			sumx += x[j] * y2;
+			sumx2 += x[j] * x[j] * y2;
+
+			sumy += y[j] * y2;
+			sumxy += x[j] * y[j] * y2;
+		}
+
+		outa = sumxy * sumy2 - sumy * sumx;
+		tmp = sumx2 * sumy2 - sumx * sumx;
+		if (tmp == 0) {
+			outa = 0;
+			outb = 0;
+			return;
+		}
+		outa /= tmp;
+
+		outb = sumy - outa * sumx;
+		tmp = sumy2;
+		if (tmp == 0) {
+			outa = 0;
+			outb = 0;
+			return;
+		}
+		outb /= tmp;
+
+		//cout << "iteration: " << i + 1 << ", ";
+		//cout << "a: " << outa << ", ";
+		//cout << "b: " << outb << endl;
+
+		S = 0;
+		for (int j = 0; j < size; j++) {
+			tmp = y[j] - (outa * x[j] + outb);
+			S += tmp * tmp;
+		}
+
+		//cout << "iteration: " << i + 1 << ", ";
+		//cout << "S: " << S << ", oldS: " << oldS << endl;
+		//cout << endl;
+
+		if (i > 0) {
+			if (oldS <= S) {
+				outa = olda;
+				outb = oldb;
+				break;
+			}
+		}
+
+		olda = outa;
+		oldb = outb;
+		oldS = S;
+
+	}
+
+	if (parameterdecay && (outa >= 0)) {
+		outa = 0;
+		outb = 0;
+	}
+
+	if (!parameterdecay && (outa <= 0)) {
+		outa = 0;
+		outb = 0;
+	}
+
+	//cout << endl;
+}
+
+
 void cCalibrationChartScene::wheelEvent(QWheelEvent *event) {
 	double part, newmin, newmax;
 
@@ -366,7 +1420,7 @@ void cCalibrationChartScene::wheelEvent(QWheelEvent *event) {
 	else {
 		part = fabs(maxxvalue - minxvalue) / 8.0;
 		newmin = max(minxvalue - part, 0.0);
-		newmax = min(maxxvalue + part, 1000000.0);
+		newmax = min(maxxvalue + part, (double)LLONG_MAX /* 1000000.0 */);
 	}
 
 	if (newmin < newmax) {
@@ -583,8 +1637,17 @@ void cCalibrationChartScene::redrawScene() {
 	int h = origheight;
 	int rulergranularity = 10;
 
+	int xmin = getXPositionFromValue(minxvalue, w);
+	int xmax = getXPositionFromValue(maxxvalue, w);
+
 	QFont myFont("Arial", 8);
 	QFontMetrics fm(myFont);
+
+	int colwidth = itemsize_1;
+
+	if (graphitemtype == 2) {
+		colwidth = itemsize_2;
+	}
 
 	QList<QGraphicsItem *> usedtextitems;
 		
@@ -605,7 +1668,21 @@ void cCalibrationChartScene::redrawScene() {
 	scene->addText("");
 
 	// x axis
-	line = scene->addLine(leftmargin, h - bottommargin, w - rightmargin, h - bottommargin, QPen(Qt::black, 2, Qt::SolidLine));
+	if (graphtype == 0) {
+		line = scene->addLine(leftmargin, h - bottommargin, w - rightmargin, h - bottommargin, QPen(Qt::black, 2, Qt::SolidLine));
+	}
+	else {
+		int extension = -1;
+		for (auto& it : columnnumbers) {
+			if (it > extension) {
+				extension = it;
+			}
+		}
+		extension++;
+		extension *= colwidth;
+
+		line = scene->addLine(leftmargin, h - bottommargin, w + extension - rightmargin, h - bottommargin, QPen(Qt::black, 2, Qt::SolidLine));
+	}
 	line->setZValue(1);
 
 	// x axis ruler
@@ -667,20 +1744,191 @@ void cCalibrationChartScene::redrawScene() {
 		simpletext->setZValue(1);
 	}
 
+	if (graphtype == 1) {
+
+		if (!hidelegend) {
+			simpletext = scene->addSimpleText(currentselection.c_str(), myFont);
+			simpletext->setPos(QPointF(leftmargin, topmargin - 40 - simpletext->boundingRect().height()));
+			simpletext->setZValue(1);
+		}
+
+		if ((connectiontype >= 2) && (connectiontype <= 8)) {
+			if ((parametersa.size() == colorgroupsvector.size()) && (parametersb.size() == colorgroupsvector.size())) {
+				for (int i = 0; i < (int)colorgroupsvector.size(); i++) {
+					QString qstr;
+
+					if ((connectiontype == 2) || (connectiontype == 3)) {
+						qstr = "y = ";
+						qstr += QString::number(parametersa[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(parametersb[i], 'g', 6);
+						qstr += "x )";
+					}
+
+					if ((connectiontype == 4) || (connectiontype == 5)) {
+						qstr = "y = ";
+						qstr += QString::number(parametersa[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersb[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersc[i], 'g', 6);
+						qstr += "x ) )";
+
+						if (((connectiontype == 4) && ((parametersb[i] >= 1) && (parametersc[i] >= 0))) || ((connectiontype == 5) && ((parametersb[i] > 0) && (parametersc[i] < 0)))) {
+							double inflectionx = log(parametersb[i]) / parametersc[i];
+							double inflectiony = computeGompertz(inflectionx, parametersa[i], parametersb[i], parametersc[i]);
+							double maxgrowthrate = parametersa[i] * parametersc[i] / econst;
+
+							qstr += ", inflection point: [";
+							qstr += QString::number(inflectionx, 'g', 6);
+							qstr += ", ";
+							qstr += QString::number(inflectiony, 'g', 6);
+							qstr += "]";
+							if (connectiontype == 4) {
+								qstr += ", max. growth rate: ";
+							}
+							else {
+								qstr += ", max. decay rate: ";
+							}
+							qstr += QString::number(fabs(maxgrowthrate), 'g', 6);
+							// to do - print units [ y axis units / x axis units ]
+
+							double inflxval, inflyval;
+
+							if (graphitemtype == 0) {
+								inflxval = getXPositionFromValue(inflectionx, w);
+								inflyval = getYPositionFromValue(inflectiony, h);
+							}
+							else {
+								inflxval = getXPositionFromValue(inflectionx, w) + colwidth * columnnumbers[i] + colwidth / 2;
+								inflyval = getYPositionFromValue(inflectiony, h);
+							}
+
+							if (linecolorstate == 0) {
+								scene->addLine(inflxval - 5, inflyval, inflxval + 5, inflyval, QPen(Qt::gray, 2, Qt::SolidLine));
+								scene->addLine(inflxval, inflyval - 5, inflxval, inflyval + 5, QPen(Qt::gray, 2, Qt::SolidLine));
+							}
+							else {
+								scene->addLine(inflxval - 5, inflyval, inflxval + 5, inflyval, QPen(colorgroupsvector[i], 2, Qt::SolidLine));
+								scene->addLine(inflxval, inflyval - 5, inflxval, inflyval + 5, QPen(colorgroupsvector[i], 2, Qt::SolidLine));
+							}
+						}
+					}
+
+					if (connectiontype == 6) {
+						vector<double> inflection;
+						double der, derprev;
+						int step = 1;
+
+						derprev = computeGompertzSecondDerivationDiff(getValueFromXPosition(xmin, w), parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]);
+						for (int j = xmin + 1; j < xmax; j += step) {
+							der = computeGompertzSecondDerivationDiff(getValueFromXPosition(j, w), parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]);
+							if (derprev * der < 0) {
+								inflection.push_back(getValueFromXPosition(j, w));
+							}
+							derprev = der;
+						}
+
+						qstr = "y = ";
+						qstr += QString::number(parametersa[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersb[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersc[i], 'g', 6);
+						qstr += "x ) )";
+						qstr += " - ";
+						qstr += QString::number(parametersa2[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersb2[i], 'g', 6);
+						qstr += " e^( ";
+						qstr += QString::number(-parametersc2[i], 'g', 6);
+						qstr += "x ) )";
+
+						qstr += ", inflection points: ";
+
+						double inflxval, inflyval;
+						bool infladded = false;
+
+						for (size_t j = 0; j < inflection.size(); j++) {
+							if (graphitemtype == 0) {
+								inflxval = getXPositionFromValue(inflection[j], w);
+								inflyval = getYPositionFromValue(computeGompertzDiff(inflection[j], parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]), h);
+							}
+							else {
+								inflxval = getXPositionFromValue(inflection[j], w) + colwidth * columnnumbers[i] + colwidth / 2;
+								inflyval = getYPositionFromValue(computeGompertzDiff(inflection[j], parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]), h);
+							}
+
+							if (inflyval < h) {
+								if (linecolorstate == 0) {
+									scene->addLine(inflxval - 5, inflyval, inflxval + 5, inflyval, QPen(Qt::gray, 2, Qt::SolidLine));
+									scene->addLine(inflxval, inflyval - 5, inflxval, inflyval + 5, QPen(Qt::gray, 2, Qt::SolidLine));
+								}
+								else {
+									scene->addLine(inflxval - 5, inflyval, inflxval + 5, inflyval, QPen(colorgroupsvector[i], 2, Qt::SolidLine));
+									scene->addLine(inflxval, inflyval - 5, inflxval, inflyval + 5, QPen(colorgroupsvector[i], 2, Qt::SolidLine));
+								}
+
+								if (infladded) {
+									qstr += ", ";
+								}
+								qstr += "[";
+								qstr += QString::number(inflection[j], 'g', 6);
+								qstr += ", ";
+								qstr += QString::number(computeGompertzDiff(inflection[j], parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]), 'f', 6);
+								qstr += "]";
+
+								infladded = true;
+							}
+						}
+					}
+
+					if ((connectiontype == 7) || (connectiontype == 8)) {
+						qstr = "y = ";
+						qstr += QString::number(parametersa[i], 'g', 6);
+						qstr += "x ";
+						if (parametersb[i] >= 0) {
+							qstr += "+ ";
+						}
+						else {
+							qstr += "- ";
+						}
+						qstr += QString::number(fabs(parametersb[i]), 'g', 6);
+					}
+
+					if (!hidelegend) {
+						if (graphitemtype == 0) {
+							scene->addEllipse(QRectF(leftmargin, h - bottommargin + 40 + i * 2 * itemsize_0, itemsize_0, itemsize_0), QPen(colorgroupsvector[i], 1, Qt::SolidLine), QBrush(colorgroupsvector[i]));
+
+							simpletext = scene->addSimpleText(qstr, myFont);
+							simpletext->setPos(QPointF(leftmargin + 50, h - bottommargin + 40 + i * 2 * itemsize_0));
+							simpletext->setZValue(1);
+						}
+						else {
+							scene->addRect(QRectF(leftmargin, h - bottommargin + 40 + i * 2 * itemsize_1, itemsize_1, itemsize_1), QPen(colorgroupsvector[i], 1, Qt::SolidLine), QBrush(colorgroupsvector[i]));
+
+							simpletext = scene->addSimpleText(qstr, myFont);
+							simpletext->setPos(QPointF(leftmargin + 50, h - bottommargin + 40 + i * 2 * itemsize_1));
+							simpletext->setZValue(1);
+						}
+					}
+				}
+			}
+		}
+	}
+
 	string graphlabel;
 
 	// calibration curve
 	if (graphtype == 0) {
 
 		QPainterPath rpath;
-		const int step = 1;
+		const int rpathstep = 1;
 
-		int xmin = getXPositionFromValue(minxvalue, w);
-		int xmax = getXPositionFromValue(maxxvalue, w);
 		int xval, yval, tmpyval1, tmpyval2;
 
-		for (int i = xmin; i < xmax; i += step) {
-			yval = getYPositionFromValue(a * getValueFromXPosition(i, w) + b, h);
+		for (int i = xmin; i < xmax; i += rpathstep) {
+			yval = getYPositionFromValue(cala * getValueFromXPosition(i, w) + calb, h);
 
 			if (rpath.elementCount() == 0) {
 				if (yval <= h - bottommargin) {
@@ -694,66 +1942,103 @@ void cCalibrationChartScene::redrawScene() {
 			}
 		}
 
-		scene->addPath(rpath, QPen(Qt::red, 2, Qt::SolidLine));
+		scene->addPath(rpath, QPen(Qt::gray, 2, Qt::SolidLine));
 
-		for (int i = 0; i < (int)xvalues.size(); i++) {
-			xval = getXPositionFromValue(xvalues[i], w);
-			yval = getYPositionFromValue(yvalues[i], h);
+		if (calibrationxvalues.size() == calibrationcolorsvalues.size()) {
+			for (int i = 0; i < (int)calibrationxvalues.size(); i++) {
+				xval = getXPositionFromValue(calibrationxvalues[i], w);
 
-			if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), yvalues[i] + sd[i]), h);
-				tmpyval2 = max(topmargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				//switch (graphitemtype) {
+				//	case 0:
+				//		yval = getYPositionFromValue(calibrationyvalues[i], h);
+				//		break;
+				//	case 1:
+				//		yval = getYPositionFromValue(calibrationyvalues[i], h);
+				//		break;
+				//	case 2:
+				//		yval = getYPositionFromValue(calibrationyvaluesmedian[i], h);
+				//		break;
+				//	default:
+				//		break;
+				//}
 
-				if (tmpyval1 > topmargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				yval = getYPositionFromValue(calibrationyvalues[i], h);
+
+				if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
+					tmpyval1 = getYPositionFromValue(min(maxyvalue, calibrationyvalues[i] + sd[i]), h);
+					tmpyval2 = max(topmargin, tmpyval1);
+					scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+					if (tmpyval1 > topmargin) {
+						scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+					}
+
+					tmpyval1 = getYPositionFromValue(min(maxyvalue, calibrationyvalues[i] - sd[i]), h);
+					tmpyval2 = min(h - bottommargin, tmpyval1);
+					scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+					if (tmpyval1 < h - bottommargin) {
+						scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+					}
+
+					scene->addEllipse(QRectF(xval - itemsize_0 / 2, yval - itemsize_0 / 2, itemsize_0, itemsize_0), QPen(calibrationcolorsvalues[i], 1, Qt::SolidLine), QBrush(calibrationcolorsvalues[i]));
 				}
-
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), yvalues[i] - sd[i]), h);
-				tmpyval2 = min(h - bottommargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
-
-				if (tmpyval1 < h - bottommargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
-				}
-
-				scene->addEllipse(QRectF(xval - 4, yval - 4, 8, 8), QPen(Qt::blue, 1, Qt::SolidLine), QBrush(Qt::blue));
 			}
 		}
 
-		for (int i = 0; i < (int)datax.size(); i++) {
-			xval = getXPositionFromValue(datax[i], w);
-			yval = getYPositionFromValue(datay[i], h);
+		if ((datax.size() == datacolorvalues.size()) && (datamedvectorx.size() == datax.size()) && (dataxmedian.size() == datax.size()) && (dataxmedianq1.size() == datax.size()) && (dataxmedianq3.size() == datax.size()) && (dataxmedianmin.size() == datax.size()) && (dataxmedianmax.size() == datax.size())) {
+			for (int i = 0; i < (int)datax.size(); i++) {
 
-			if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), datay[i] + datasd[i]), h);
-				tmpyval2 = max(topmargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				//switch (graphitemtype) {
+				//	case 0:
+				//		xval = getXPositionFromValue(datax[i], w);
+				//		yval = getYPositionFromValue(datay[i], h);
+				//		break;
+				//	case 1:
+				//		xval = getXPositionFromValue(datax[i], w);
+				//		yval = getYPositionFromValue(datay[i], h);
+				//		break;
+				//	case 2:
+				//		xval = getXPositionFromValue(dataxmedian[i], w);
+				//		yval = getYPositionFromValue(dataymedian[i], h);
+				//		break;
+				//	default:
+				//		break;
+				//}
 
-				if (tmpyval1 > topmargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				xval = getXPositionFromValue(datax[i], w);
+				yval = getYPositionFromValue(datay[i], h);
+
+				if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
+					tmpyval1 = getYPositionFromValue(min(maxyvalue, datay[i] + dataysd[i]), h);
+					tmpyval2 = max(topmargin, tmpyval1);
+					scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+					if (tmpyval1 > topmargin) {
+						scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+					}
+
+					tmpyval1 = getYPositionFromValue(min(maxyvalue, datay[i] - dataysd[i]), h);
+					tmpyval2 = min(h - bottommargin, tmpyval1);
+					scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+					if (tmpyval1 < h - bottommargin) {
+						scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+					}
+
+					scene->addEllipse(QRectF(xval - itemsize_0 / 2, yval - itemsize_0 / 2, itemsize_0, itemsize_0), QPen(datacolorvalues[i], 1, Qt::SolidLine), QBrush(datacolorvalues[i]));
 				}
-
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), datay[i] - datasd[i]), h);
-				tmpyval2 = min(h - bottommargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
-
-				if (tmpyval1 < h - bottommargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
-				}
-
-				scene->addEllipse(QRectF(xval - 4, yval - 4, 8, 8), QPen(Qt::green, 1, Qt::SolidLine), QBrush(Qt::green));
 			}
 		}
 
 		if (!hidelabels) {
-			graphlabel = "y = " + to_string(a) + "x";
-			if (b != 0) {
-				if (b > 0) {
-					graphlabel += " + " + to_string(b);
+			graphlabel = "y = " + to_string(cala) + "x";
+			if (calb != 0) {
+				if (calb > 0) {
+					graphlabel += " + " + to_string(calb);
 				}
 				else {
-					graphlabel += " - " + to_string(fabs(b));
+					graphlabel += " - " + to_string(fabs(calb));
 				}
 			}
 		}
@@ -765,23 +2050,23 @@ void cCalibrationChartScene::redrawScene() {
 
 		int linespace = 16;
 
-		if (!xvalues.empty() && (equationtype < 2)) {
+		if (!calibrationxvalues.empty() && (equationtype < 2)) {
 			if (!hidelabels) {
-				graphlabel = "R<sup>2</sup> = " + to_string(calculateR2Value(a, b, xvalues, yvalues));
+				graphlabel = "R<sup>2</sup> = " + to_string(calculateR2Value(cala, calb, calibrationxvalues, calibrationyvalues));
 
 				htmltext = scene->addText("", myFont);
 				htmltext->setHtml(graphlabel.c_str());
 				htmltext->setPos(QPointF(leftmargin + 10, topmargin + linespace));
 				htmltext->setZValue(1);
 
-				graphlabel = "LOD = " + to_string(calculateLOD(a, xvalues, yvalues));
+				graphlabel = "LOD = " + to_string(calculateLOD(cala, calibrationxvalues, calibrationyvalues));
 
 				htmltext = scene->addText("", myFont);
 				htmltext->setHtml(graphlabel.c_str());
 				htmltext->setPos(QPointF(leftmargin + 10, topmargin + 3 * linespace));
 				htmltext->setZValue(1);
 
-				graphlabel = "LOQ = " + to_string(calculateLOQ(a, xvalues, yvalues));
+				graphlabel = "LOQ = " + to_string(calculateLOQ(cala, calibrationxvalues, calibrationyvalues));
 
 				htmltext = scene->addText("", myFont);
 				htmltext->setHtml(graphlabel.c_str());
@@ -794,12 +2079,27 @@ void cCalibrationChartScene::redrawScene() {
 
 			usedtextitems.clear();
 
-			for (int i = (int)xvalues.size() - 1; i >= 0; i--) {
-				xval = getXPositionFromValue(xvalues[i], w);
-				yval = getYPositionFromValue(yvalues[i], h);
+			for (int i = (int)calibrationxvalues.size() - 1; i >= 0; i--) {
+				xval = getXPositionFromValue(calibrationxvalues[i], w);
+
+				//switch (graphitemtype) {
+				//	case 0:
+				//		yval = getYPositionFromValue(calibrationyvalues[i], h);
+				//		break;
+				//	case 1:
+				//		yval = getYPositionFromValue(calibrationyvalues[i], h);
+				//		break;
+				//	case 2:
+				//		yval = getYPositionFromValue(calibrationyvaluesmedian[i], h);
+				//		break;
+				//	default:
+				//		break;
+				//}
+
+				yval = getYPositionFromValue(calibrationyvalues[i], h);
 
 				if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
-					graphlabel = "Calib. " + to_string(xvalues[i]);
+					graphlabel = "Calib. " + to_string(calibrationxvalues[i]);
 					simpletext = scene->addSimpleText(graphlabel.c_str(), myFont);
 					simpletext->setPos(QPointF(xval + 10, yval - 5));
 					simpletext->setZValue(1);
@@ -819,6 +2119,24 @@ void cCalibrationChartScene::redrawScene() {
 			}
 
 			for (int i = (int)datax.size() - 1; i >= 0; i--) {
+
+				//switch (graphitemtype) {
+				//	case 0:
+				//		xval = getXPositionFromValue(datax[i], w);
+				//		yval = getYPositionFromValue(datay[i], h);
+				//		break;
+				//	case 1:
+				//		xval = getXPositionFromValue(datax[i], w);
+				//		yval = getYPositionFromValue(datay[i], h);
+				//		break;
+				//	case 2:
+				//		xval = getXPositionFromValue(dataxmedian[i], w);
+				//		yval = getYPositionFromValue(dataymedian[i], h);
+				//		break;
+				//	default:
+				//		break;
+				//}
+
 				xval = getXPositionFromValue(datax[i], w);
 				yval = getYPositionFromValue(datay[i], h);
 
@@ -845,42 +2163,473 @@ void cCalibrationChartScene::redrawScene() {
 		}
 
 	}
-	// collection time and concentration
+	// metabolic curve
 	else {
 
-		int xmin = getXPositionFromValue(minxvalue, w);
-		int xmax = getXPositionFromValue(maxxvalue, w);
 		int xval, yval, tmpyval1, tmpyval2;
-		double xsd;
 
-		for (int i = 0; i < (int)datax.size(); i++) {
-			xval = getXPositionFromValue(datatimevalues[i], w);
-			yval = getYPositionFromValue(datax[i], h);
+		map<string, vector<pair<int, int> > > colorgroupswithpositions;
+		map<string, int> colorgroupsxoffsets;
 
-			if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
-				xsd = 0;
-				if (a != 0) {
-					xsd = (datasd[i] - b) / a;
+		const int step = 1;
+		int offset;
+
+		if ((datax.size() == datacolorvalues.size()) && (datamedvectorx.size() == datax.size()) && (dataxmedian.size() == datax.size()) && (dataxmedianq1.size() == datax.size()) && (dataxmedianq3.size() == datax.size()) && (dataxmedianmin.size() == datax.size()) && (dataxmedianmax.size() == datax.size())) {
+			for (int i = 0; i < (int)datax.size(); i++) {
+
+				switch (graphitemtype) {
+					case 0:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(datax[i], h);
+						break;
+					case 1:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(datax[i], h);
+						break;
+					case 2:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(dataxmedian[i], h);
+						break;
+					default:
+						break;
 				}
 
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), datax[i] + xsd), h);
-				tmpyval2 = max(topmargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
-
-				if (tmpyval1 > topmargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				string colorname = datacolorvalues[i].name().toStdString();
+				if (colorgroupsxoffsets.count(colorname) == 0) {
+					colorgroupsxoffsets[colorname] = colwidth * columnnumbers[i] + colwidth / 2;
 				}
 
-				tmpyval1 = getYPositionFromValue(min(getMaximumYValue(), datax[i] - xsd), h);
-				tmpyval2 = min(h - bottommargin, tmpyval1);
-				scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+				if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
 
-				if (tmpyval1 < h - bottommargin) {
-					scene->addLine(xval - 2, tmpyval2, xval + 2, tmpyval2, QPen(Qt::gray, 2, Qt::SolidLine));
+					colorgroupswithpositions[colorname].push_back(make_pair(xval, yval));
+
+					int yvalmedq1, yvalmedq3;
+					int tempy;
+
+					switch (graphitemtype) {
+						case 0:
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, datax[i] + dataxsd[i]), h);
+							tmpyval2 = max(topmargin, tmpyval1);
+							scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 > topmargin) {
+								scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, datax[i] - dataxsd[i]), h);
+							tmpyval2 = min(h - bottommargin, tmpyval1);
+							scene->addLine(xval, yval, xval, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 < h - bottommargin) {
+								scene->addLine(xval - 5, tmpyval2, xval + 5, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+
+							scene->addEllipse(QRectF(xval - itemsize_0 / 2, yval - itemsize_0 / 2, itemsize_0, itemsize_0), QPen(datacolorvalues[i], 1, Qt::SolidLine), QBrush(datacolorvalues[i]));
+							break;
+						case 1:
+							scene->addRect(QRectF(xval + colwidth * columnnumbers[i], yval, colwidth, h - bottommargin - yval), QPen(datacolorvalues[i], 1, Qt::SolidLine), QBrush(datacolorvalues[i]));
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, datax[i] + dataxsd[i]), h);
+							tmpyval2 = max(topmargin, tmpyval1);
+							scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2, yval, xval + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 > topmargin) {
+								scene->addLine(xval - 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, datax[i] - dataxsd[i]), h);
+							tmpyval2 = min(h - bottommargin, tmpyval1);
+							scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2, yval, xval + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 < h - bottommargin) {
+								scene->addLine(xval - 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+							break;
+						case 2:
+							yvalmedq1 = getYPositionFromValue(dataxmedianq1[i], h);
+							yvalmedq3 = getYPositionFromValue(dataxmedianq3[i], h);
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, dataxmedianmax[i]), h);
+							tmpyval2 = max(topmargin, tmpyval1);
+
+							// box
+							scene->addRect(QRectF(xval + colwidth * columnnumbers[i], yvalmedq3, colwidth, yvalmedq1 - yvalmedq3), QPen(datacolorvalues[i], 1, Qt::SolidLine), QBrush(datacolorvalues[i]));
+
+							// line between top and q3
+							scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2, yvalmedq3, xval + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 > topmargin) {
+								// top line
+								scene->addLine(xval - 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, dataxmedianmin[i]), h);
+							tmpyval2 = min(h - bottommargin, tmpyval1);
+
+							// line between bottom and q1
+							scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2, yvalmedq1, xval + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::DashLine));
+
+							if (tmpyval1 < h - bottommargin) {
+								// bottom line
+								scene->addLine(xval - 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + 5 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 2, Qt::SolidLine));
+							}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, dataxmedianq3[i]), h);
+							tmpyval2 = max(topmargin, tmpyval1);
+							
+							// box - left and right upper part
+							scene->addLine(xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, yval, xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+							scene->addLine(xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, yval, xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+
+							//if (tmpyval1 > topmargin) {
+								// box top
+								scene->addLine(xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+							//}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, dataxmedianq1[i]), h);
+							tmpyval2 = min(h - bottommargin, tmpyval1);
+
+							// box - left and right bottom part
+							scene->addLine(xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, yval, xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+							scene->addLine(xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, yval, xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+
+							//if (tmpyval1 < h - bottommargin) {
+								// box bottom
+								scene->addLine(xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval2, QPen(Qt::black, 1, Qt::SolidLine));
+							//}
+
+							tmpyval1 = getYPositionFromValue(min(maxyvalue, dataxmedian[i]), h);
+
+							// median
+							scene->addLine(xval - colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval1, xval + colwidth / 2 + colwidth * columnnumbers[i] + colwidth / 2, tmpyval1, QPen(Qt::black, 2, Qt::SolidLine));
+
+							// individual points
+							for (size_t j = 0; j < datamedvectorx[i].size(); j++) {
+								tempy = getYPositionFromValue(datamedvectorx[i][j], h);
+								//scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2 - 5, tempy + 5, xval + colwidth * columnnumbers[i] + colwidth / 2 + 5, tempy - 5, QPen(Qt::black, 1, Qt::SolidLine));
+								//scene->addLine(xval + colwidth * columnnumbers[i] + colwidth / 2 - 5, tempy - 5, xval + colwidth * columnnumbers[i] + colwidth / 2 + 5, tempy + 5, QPen(Qt::black, 1, Qt::SolidLine));
+
+								scene->addEllipse(QRectF(xval + colwidth * columnnumbers[i] + colwidth / 2 - 3, tempy - 3, 6, 6), QPen(Qt::black, 1, Qt::SolidLine));
+							}
+							break;
+						default:
+							break;
+					}
 				}
-
-				scene->addEllipse(QRectF(xval - 4, yval - 4, 8, 8), QPen(Qt::green, 1, Qt::SolidLine), QBrush(Qt::green));
 			}
+
+			if (graphitemtype == 0) {
+				switch (connectiontype) {
+					case 0:
+						break;
+					case 1:
+						for (auto& it : colorgroupswithpositions) {
+							QPainterPath rpath;
+							QColor linecolor;
+							linecolor.setNamedColor(it.first.c_str());
+
+							vector<pair<int, int> > rpathvector = it.second;
+							if (rpathvector.size() > 1) {
+								sort(rpathvector.begin(), rpathvector.end());
+
+								for (int i = 0; i < (int)rpathvector.size(); i++) {
+									if (i == 0) {
+										rpath.moveTo(rpathvector[i].first, rpathvector[i].second);
+									}
+									else {
+										rpath.lineTo(rpathvector[i].first, rpathvector[i].second);
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(linecolor, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 2:
+					case 3:
+						if (parametersa.size() == colorgroupsvector.size()) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeExpGrowthDecay(getValueFromXPosition(i, w), parametersa[k], parametersb[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i, ypos);
+										}
+										else {
+											rpath.lineTo(i, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 4:
+					case 5:
+						if (parametersa.size() == colorgroupsvector.size()) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeGompertz(getValueFromXPosition(i, w), parametersa[k], parametersb[k], parametersc[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i, ypos);
+										}
+										else {
+											rpath.lineTo(i, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 6:
+						if (parametersa.size() == colorgroupsvector.size()) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeGompertzDiff(getValueFromXPosition(i, w), parametersa[k], parametersb[k], parametersc[k], parametersa2[k], parametersb2[k], parametersc2[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i, ypos);
+										}
+										else {
+											rpath.lineTo(i, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 7:
+					case 8:
+						if (parametersa.size() == colorgroupsvector.size()) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeLinear(getValueFromXPosition(i, w), parametersa[k], parametersb[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i, ypos);
+										}
+										else {
+											rpath.lineTo(i, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					default:
+						break;
+				}
+			}
+			else {
+				switch (connectiontype) {
+					case 0:
+						break;
+					case 1:
+						for (auto& it : colorgroupswithpositions) {
+							QPainterPath rpath;
+							QColor linecolor;
+							linecolor.setNamedColor(it.first.c_str());
+
+							vector<pair<int, int> > rpathvector = it.second;
+							offset = colorgroupsxoffsets[it.first];
+							if (rpathvector.size() > 1) {
+								sort(rpathvector.begin(), rpathvector.end());
+
+								for (int i = 0; i < (int)rpathvector.size(); i++) {
+									if (i == 0) {
+										rpath.moveTo(rpathvector[i].first + offset, rpathvector[i].second);
+									}
+									else {
+										rpath.lineTo(rpathvector[i].first + offset, rpathvector[i].second);
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(linecolor, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 2:
+					case 3:
+						if ((parametersa.size() == parametersb.size()) && (parametersa.size() == colorgroupsvector.size())) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								offset = colwidth * columnnumbers[k] + colwidth / 2;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeExpGrowthDecay(getValueFromXPosition(i, w), parametersa[k], parametersb[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i + offset, ypos);
+										}
+										else {
+											rpath.lineTo(i + offset, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 4:
+					case 5:
+						if ((parametersa.size() == parametersb.size()) && (parametersa.size() == parametersc.size()) && (parametersa.size() == colorgroupsvector.size())) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								offset = colwidth * columnnumbers[k] + colwidth / 2;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeGompertz(getValueFromXPosition(i, w), parametersa[k], parametersb[k], parametersc[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i + offset, ypos);
+										}
+										else {
+											rpath.lineTo(i + offset, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 6:
+						if ((parametersa.size() == parametersb.size()) && (parametersa.size() == parametersc.size()) && (parametersa.size() == colorgroupsvector.size())) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								offset = colwidth * columnnumbers[k] + colwidth / 2;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeGompertzDiff(getValueFromXPosition(i, w), parametersa[k], parametersb[k], parametersc[k], parametersa2[k], parametersb2[k], parametersc2[k]), h);
+								
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i + offset, ypos);
+										}
+										else {
+											rpath.lineTo(i + offset, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					case 7:
+					case 8:
+						if ((parametersa.size() == parametersb.size()) && (parametersa.size() == colorgroupsvector.size())) {
+							for (size_t k = 0; k < parametersa.size(); k++) {
+								QPainterPath rpath;
+								offset = colwidth * columnnumbers[k] + colwidth / 2;
+								for (int i = xmin; i < xmax; i += step) {
+									int ypos = getYPositionFromValue(computeLinear(getValueFromXPosition(i, w), parametersa[k], parametersb[k]), h);
+
+									if ((ypos > 0) && (ypos < h - bottommargin)) {
+										if (rpath.elementCount() == 0) {
+											rpath.moveTo(i + offset, ypos);
+										}
+										else {
+											rpath.lineTo(i + offset, ypos);
+										}
+									}
+								}
+								QGraphicsPathItem* pathitem;
+								if (linecolorstate == 0) {
+									pathitem = scene->addPath(rpath, QPen(Qt::gray, 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+								else {
+									pathitem = scene->addPath(rpath, QPen(colorgroupsvector[k], 1, Qt::SolidLine));
+									pathitem->setZValue(-1);
+								}
+							}
+						}
+						break;
+					default:
+						break;
+				}
+			}
+
 		}
 
 		if (!hidelabels) {
@@ -888,13 +2637,35 @@ void cCalibrationChartScene::redrawScene() {
 			usedtextitems.clear();
 
 			for (int i = (int)datax.size() - 1; i >= 0; i--) {
-				xval = getXPositionFromValue(datatimevalues[i], w);
-				yval = getYPositionFromValue(datax[i], h);
+
+				switch (graphitemtype) {
+					case 0:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(datax[i], h);
+						break;
+					case 1:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(datax[i], h);
+						break;
+					case 2:
+						xval = getXPositionFromValue(datatimevalues[i], w);
+						yval = getYPositionFromValue(dataxmedian[i], h);
+						break;
+					default:
+						break;
+				}
 
 				if ((xval >= xmin) && (xval <= xmax) && (yval >= topmargin) && (yval <= h - bottommargin)) {
 					graphlabel = datagroups[i];
 					simpletext = scene->addSimpleText(graphlabel.c_str(), myFont);
-					simpletext->setPos(QPointF(xval + 10, yval - 5));
+
+					if (graphitemtype == 0) {
+						simpletext->setPos(QPointF(xval + 10, yval - 5));
+					}
+					else {
+						simpletext->setPos(QPointF(xval + 10 + colwidth * columnnumbers[i] + colwidth / 2, yval - 16));
+					}
+
 					simpletext->setZValue(1);
 
 					for (auto& it : usedtextitems) {
@@ -1029,8 +2800,8 @@ void cCalibrationChartScene::calculateMinMaxXValue() {
 	}
 	else {
 		if (pressedx > currentx) {
-			minxvalue = min(minxvalue + tmpmaxvalue - tmpminvalue, 1000000.0);
-			maxxvalue = min(maxxvalue + tmpmaxvalue - tmpminvalue, 1000000.0);
+			minxvalue = min(minxvalue + tmpmaxvalue - tmpminvalue, (double)LLONG_MAX /* 1000000.0 */);
+			maxxvalue = min(maxxvalue + tmpmaxvalue - tmpminvalue, (double)LLONG_MAX /* 1000000.0 */);
 		}
 		else {
 			minxvalue = max(0.0, minxvalue - tmpmaxvalue + tmpminvalue);
@@ -1042,26 +2813,68 @@ void cCalibrationChartScene::calculateMinMaxXValue() {
 
 double cCalibrationChartScene::getMaximumYValue() {
 	double maxyvalue;
-	double xsd;
+	double tmp;
+	double step;
 
 	if (graphtype == 0) {
-		return a * maxxvalue + b;
+		return cala * maxxvalue + calb;
 	}
 	else {
 		maxyvalue = 0;
-		for (size_t i = 0; i < datax.size(); i++) {
-			xsd = 0;
-			if (a != 0) {
-				xsd = (datasd[i] - b) / a;
-			}
 
-			if ((datax[i] + xsd > maxyvalue) && (datatimevalues[i] >= minxvalue) && (datatimevalues[i] <= maxxvalue)) {
-				maxyvalue = datax[i] + xsd + 5;
+		switch (graphitemtype) {
+			case 0:
+				for (size_t i = 0; i < datax.size(); i++) {
+					if ((datax[i] + dataxsd[i] > maxyvalue) && (datatimevalues[i] >= minxvalue) && (datatimevalues[i] <= maxxvalue)) {
+						maxyvalue = datax[i] + dataxsd[i];
+					}
+				}
+				break;
+			case 1:
+				for (size_t i = 0; i < datax.size(); i++) {
+					if ((datax[i] + dataxsd[i] > maxyvalue) && (datatimevalues[i] >= minxvalue) && (datatimevalues[i] <= maxxvalue)) {
+						maxyvalue = datax[i] + dataxsd[i];
+					}
+				}
+				break;
+			case 2:
+				for (size_t i = 0; i < dataxmedianmax.size(); i++) {
+					if ((dataxmedianmax[i] > maxyvalue) && (datatimevalues[i] >= minxvalue) && (datatimevalues[i] <= maxxvalue)) {
+						maxyvalue = dataxmedianmax[i];
+					}
+				}
+				break;
+			default:
+				break;
+		}
+
+		if ((connectiontype == 4) || (connectiontype == 5)) {
+			for (size_t i = 0; i < parametersa.size(); i++) {
+				tmp = computeGompertz(maxxvalue, parametersa[i], parametersb[i], parametersc[i]) * 1.05;
+				tmp = max(tmp, computeGompertz(minxvalue, parametersa[i], parametersb[i], parametersc[i]));
+				if (tmp > maxyvalue) {
+					maxyvalue = tmp;
+				}
+			}
+		}
+
+		if (connectiontype == 6) {
+			step = (maxxvalue - minxvalue) / 100.0;
+			for (size_t i = 0; i < parametersa.size(); i++) {
+				if (step > 0) {
+					for (double j = minxvalue; j <= maxxvalue; j += step) {
+						tmp = computeGompertzDiff(j, parametersa[i], parametersb[i], parametersc[i], parametersa2[i], parametersb2[i], parametersc2[i]) * 1.05;
+						if (tmp > maxyvalue) {
+							maxyvalue = tmp;
+						}
+					}
+				}
 			}
 		}
 	}
 
-	return maxyvalue;
+	// fixed to see the top of SD line in the graph
+	return maxyvalue * 1.05;
 }
 
 
@@ -1100,7 +2913,7 @@ void cCalibrationChartScene::setXValueInterval(double minxvalue, double maxxvalu
 	}
 
 	this->minxvalue = std::max(0.0, minxvalue);
-	this->maxxvalue = std::min(maxxvalue, 1000000.0);
+	this->maxxvalue = std::min(maxxvalue, (double)LLONG_MAX /* 1000000.0 */);
 	emit updateXValueInterval(this->minxvalue, this->maxxvalue);
 
 	redrawScene();

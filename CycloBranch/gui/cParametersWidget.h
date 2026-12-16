@@ -187,6 +187,17 @@ private:
 	QLabel* fwhmlabel;
 	QDoubleSpinBox* fwhm;
 
+	QLabel* removegibbspeakslabel;
+	QCheckBox* removegibbspeakscheckbox;
+	QHBoxLayout* removegibbspeakslayout;
+	QWidget* removegibbspeakswidget;
+
+	QLabel* lockmasslabel;
+	QCheckBox* lockmassenabled;
+	QDoubleSpinBox* lockmassvalue;
+	QHBoxLayout* lockmasslayout;
+	QWidget* lockmasswidget;
+
 	QGroupBox* isotoperatiosgroupbox;
 	QGridLayout* isotoperatiosgridlayout;
 
@@ -238,6 +249,33 @@ private:
 	QDoubleSpinBox* maxratio68Zn64Zn;
 	QHBoxLayout* ratio68Zn64ZnLayout;
 	QWidget* ratio68Zn64ZnWidget;
+
+	QLabel* ratio13C12CLabel;
+	QCheckBox* ratio13C12CEnabled;
+	QDoubleSpinBox* minratio13C12C;
+	QDoubleSpinBox* maxratio13C12C;
+	QHBoxLayout* ratio13C12CLayout;
+	QWidget* ratio13C12CWidget;
+
+	QLabel* falsepositive13Clabel;
+	QCheckBox* falsepositive13Ccheckbox;
+	QHBoxLayout* falsepositive13Clayout;
+	QWidget* falsepositive13Cwidget;
+
+	QLabel* protonatedforNalabel;
+	QCheckBox* protonatedforNacheckbox;
+	QHBoxLayout* protonatedforNalayout;
+	QWidget* protonatedforNawidget;
+
+	QLabel* protonatedforKlabel;
+	QCheckBox* protonatedforKcheckbox;
+	QHBoxLayout* protonatedforKlayout;
+	QWidget* protonatedforKwidget;
+
+	QLabel* enablefastpreprocessinglabel;
+	QCheckBox* enablefastpreprocessingcheckbox;
+	QHBoxLayout* enablefastpreprocessinglayout;
+	QWidget* enablefastpreprocessingwidget;
 
 	QGroupBox* brickdatabasegroupbox;
 	QGridLayout* brickdatabasegridlayout;

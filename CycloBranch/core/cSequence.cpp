@@ -18,42 +18,7 @@ void cSequence::clear() {
 	rtmin = 0;
 	rtmax = 0;
 	decoy = false;
-}
-
-
-void cSequence::store(ofstream& os) {
-	os.write((char *)&peptidetype, sizeof(ePeptideType));
-	storeString(sequence, os);
-	storeString(nterminalmodification, os);
-	storeString(cterminalmodification, os);
-	storeString(branchmodification, os);
-	storeString(name, os);
-	summary.store(os);
-	storeString(reference, os);
-	os.write((char *)&rtmin, sizeof(double));
-	os.write((char *)&rtmax, sizeof(double));
-	os.write((char *)&decoy, sizeof(bool));
-}
-
-
-void cSequence::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	is.read((char *)&peptidetype, sizeof(ePeptideType));
-	loadString(sequence, is);
-	loadString(nterminalmodification, is);
-	loadString(cterminalmodification, is);
-	loadString(branchmodification, is);
-	loadString(name, is);
-	summary.load(is);
-	loadString(reference, is);
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 2)) {
-		is.read((char *)&rtmin, sizeof(double));
-		is.read((char *)&rtmax, sizeof(double));
-	}
-	else {
-		rtmin = 0;
-		rtmax = 0;
-	}
-	is.read((char *)&decoy, sizeof(bool));
+	fileids.clear();
 }
 
 
@@ -302,6 +267,17 @@ string cSequence::getNameWithReferenceAsHTMLString() {
 			}
 		}
 
+		// Wikidata
+		if (!correctreference) {
+			rx = "^wd:";
+			if (regex_search(reference, rx)) {
+				s += "<a href=\"https://www.wikidata.org/wiki/" + reference.substr(3) + "\">";
+				s += name;
+				s += "</a>";
+				correctreference = true;
+			}
+		}
+
 	}
 	catch (regex_error& /*e*/) {
 		// nothing to do
@@ -334,5 +310,20 @@ bool cSequence::isDecoy() {
 
 void cSequence::setDecoy(bool decoy) {
 	this->decoy = decoy;
+}
+
+
+bool cSequence::isPresent(int fileid) {
+	return fileids.count(fileid) > 0;
+}
+
+
+set<int>& cSequence::getFileIDs() {
+	return fileids;
+}
+
+
+void cSequence::setFileIDs(set<int>& ids) {
+	fileids = ids;
 }
 

@@ -60,6 +60,70 @@ void cGlobalPreferences::loadSettings() {
 		profilebafprocessingmethod = settings.value("profilebafprocessingmethod").toInt();
 	}
 
+	if (settings.contains("pubchemsparqlendpoint")) {
+		pubchemsparqlendpoint = settings.value("pubchemsparqlendpoint").toString();
+	}
+
+	if (settings.contains("openrouterapiendpoint")) {
+		openrouterapiendpoint = settings.value("openrouterapiendpoint").toString();
+	}
+
+	if (settings.contains("openrouterkey")) {
+		openrouterkey = settings.value("openrouterkey").toString();
+	}
+
+	if (settings.contains("openroutermodel")) {
+		openroutermodel = settings.value("openroutermodel").toString();
+	}
+
+	if (settings.contains("groqapiendpoint")) {
+		groqapiendpoint = settings.value("groqapiendpoint").toString();
+	}
+
+	if (settings.contains("groqkey")) {
+		groqkey = settings.value("groqkey").toString();
+	}
+
+	if (settings.contains("groqmodel")) {
+		groqmodel = settings.value("groqmodel").toString();
+	}
+
+	if (settings.contains("googleapiendpoint")) {
+		googleapiendpoint = settings.value("googleapiendpoint").toString();
+	}
+
+	if (settings.contains("googlekey")) {
+		googlekey = settings.value("googlekey").toString();
+	}
+
+	if (settings.contains("googlemodel")) {
+		googlemodel = settings.value("googlemodel").toString();
+	}
+
+	if (settings.contains("openaiapiendpoint")) {
+		openaiapiendpoint = settings.value("openaiapiendpoint").toString();
+	}
+
+	if (settings.contains("openaikey")) {
+		openaikey = settings.value("openaikey").toString();
+	}
+
+	if (settings.contains("openaimodel")) {
+		openaimodel = settings.value("openaimodel").toString();
+	}
+
+	if (settings.contains("namesprompt")) {
+		namesprompt = settings.value("namesprompt").toString();
+	}
+
+	if (settings.contains("organismsprompt")) {
+		organismsprompt = settings.value("organismsprompt").toString();
+	}
+
+	if (settings.contains("biologicalfunctionprompt")) {
+		biologicalfunctionprompt = settings.value("biologicalfunctionprompt").toString();
+	}
+
 	if (settings.contains("rawdataprocessingmethod")) {
 		rawdataprocessingmethod = settings.value("rawdataprocessingmethod").toInt();
 	}
@@ -219,6 +283,28 @@ void cGlobalPreferences::saveSettings() {
 
 	settings.setValue("linebafprocessingmethod", linebafprocessingmethod);
 	settings.setValue("profilebafprocessingmethod", profilebafprocessingmethod);
+
+	settings.setValue("pubchemsparqlendpoint", pubchemsparqlendpoint);
+
+	settings.setValue("openrouterapiendpoint", openrouterapiendpoint);
+	settings.setValue("openrouterkey", openrouterkey);
+	settings.setValue("openroutermodel", openroutermodel);
+
+	settings.setValue("groqapiendpoint", groqapiendpoint);
+	settings.setValue("groqkey", groqkey);
+	settings.setValue("groqmodel", groqmodel);
+
+	settings.setValue("googleapiendpoint", googleapiendpoint);
+	settings.setValue("googlekey", googlekey);
+	settings.setValue("googlemodel", googlemodel);
+
+	settings.setValue("openaiapiendpoint", openaiapiendpoint);
+	settings.setValue("openaikey", openaikey);
+	settings.setValue("openaimodel", openaimodel);
+
+	settings.setValue("namesprompt", namesprompt);
+	settings.setValue("organismsprompt", organismsprompt);
+	settings.setValue("biologicalfunctionprompt", biologicalfunctionprompt);
 
 	settings.setValue("rawdataprocessingmethod", rawdataprocessingmethod);
 
@@ -968,8 +1054,30 @@ void cGlobalPreferences::setDefaultIonTypes() {
 
 
 void cGlobalPreferences::setDefaultDataProcessingMethods() {
-	linebafprocessingmethod = 1;
-	profilebafprocessingmethod = 1;
+	linebafprocessingmethod = 2;
+	profilebafprocessingmethod = 2;
+
+	pubchemsparqlendpoint = "http://localhost:3030/pchem/sparql";
+
+	openrouterapiendpoint = "https://openrouter.ai/api/v1/chat/completions";
+	openrouterkey = "";
+	openroutermodel = "openrouter/free";
+
+	groqapiendpoint = "https://api.groq.com/openai/v1/chat/completions";
+	groqkey = "";
+	groqmodel = "openai/gpt-oss-20b";
+
+	googleapiendpoint = "https://generativelanguage.googleapis.com/v1beta";
+	googlekey = "";
+	googlemodel = "models/gemini-3.6-flash";
+
+	openaiapiendpoint = "https://api.openai.com/v1/chat/completions";
+	openaikey = "";
+	openaimodel = "gpt-5.5";
+
+	namesprompt = "Tell me the names of compounds with molecular formulas:";
+	organismsprompt = "Tell me the names of organisms that produce compounds with molecular formulas:";
+	biologicalfunctionprompt = "Tell me the biological functions of compounds with molecular formulas:";
 
 	rawdataprocessingmethod = 0;
 }
@@ -1008,10 +1116,10 @@ void cGlobalPreferences::setDefaultDirectories() {
 
 void cGlobalPreferences::setDefaultURLs() {
 	bookmarkname1 = appname;
-	bookmarkurl1 = "https://ms.biomed.cas.cz/cyclobranch/";
+	bookmarkurl1 = "https://ms.mbu.cas.cz/cyclobranch/";
 
 	bookmarkname2 = "MassSpecBlocks";
-	bookmarkurl2 = "https://ms.biomed.cas.cz/msb/";
+	bookmarkurl2 = "https://ms.mbu.cas.cz/msb/";
 
 	bookmarkname3 = "PubChem";
 	bookmarkurl3 = "https://pubchem.ncbi.nlm.nih.gov/";
@@ -1025,11 +1133,11 @@ void cGlobalPreferences::setDefaultURLs() {
 	bookmarkname6 = "Lipid Maps";
 	bookmarkurl6 = "https://lipidmaps.org/";
 
-	bookmarkname7 = "Reaxys";
-	bookmarkurl7 = "https://www.reaxys.com/";
+	bookmarkname7 = "";
+	bookmarkurl7 = "";
 
-	bookmarkname8 = "Norine";
-	bookmarkurl8 = "https://bioinfo.lifl.fr/norine/";
+	bookmarkname8 = "";
+	bookmarkurl8 = "";
 
 	bookmarkname9 = "";
 	bookmarkurl9 = "";

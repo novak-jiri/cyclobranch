@@ -45,6 +45,15 @@ double getGaussianAreas(vector<double>& sigmas, vector<double>& heights);
 
 
 /**
+	\brief Get areas of EIC peaks as a vector (Gaussian function).
+	\param sigmas input vector of sigmas
+	\param heights input vector of heights
+	\param areas output vector of areas
+*/
+void getGaussianAreasVector(vector<double>& sigmas, vector<double>& heights, vector<double>& areas);
+
+
+/**
 	\brief Get area under Exponentially Modified Gaussian function.
 	\param x some value of x
 	\param h height of Gaussian
@@ -68,6 +77,19 @@ double getExponentiallyModifiedGaussianArea(double x, double h, double ny, doubl
 	\retval double area
 */
 double getExponentiallyModifiedGaussianAreas(vector<double>& xvalues, vector<double>& heights, vector<double>& nys, vector<double>& sigmas, vector<double>& taus, bool fronting);
+
+
+/**
+	\brief Get areas of EIC peaks as a vector (Exponentially Modified Gaussian function).
+	\param xvalues vector of x values
+	\param heights vector of heights of Gaussians
+	\param nys vector of nys of Gaussians
+	\param sigmas vector of sigmas of Gaussians
+	\param taus vector of taus of Exponentials
+	\param fronting true = fronting enabled, false = tailing enabled
+	\param areas output vector of areas
+*/
+void getExponentiallyModifiedGaussianAreasVector(vector<double>& xvalues, vector<double>& heights, vector<double>& nys, vector<double>& sigmas, vector<double>& taus, bool fronting, vector<double>& areas);
 
 
 /**
@@ -302,6 +324,7 @@ private:
 	cPeaksList ticchromatogram;
 	cPeaksList eicchromatogram;
 	vector<double> rtimes;
+	int rtunit;
 
 	QWidget* parent;
 	QGraphicsScene* scene;

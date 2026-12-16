@@ -74,7 +74,7 @@ struct cIonType {
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/
-	void store(ofstream& os) {
+	template <typename TOFStream> void store(TOFStream& os) {
 		storeString(name, os);
 		storeString(formula, os);
 		os.write((char *)&massdifference, sizeof(double));
@@ -87,7 +87,7 @@ struct cIonType {
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/
-	void load(ifstream& is) {
+	template <typename TIFStream> void load(TIFStream& is) {
 		loadString(name, is);
 		loadString(formula, is);
 		is.read((char *)&massdifference, sizeof(double));
@@ -111,6 +111,28 @@ public:
 
 	int linebafprocessingmethod;
 	int profilebafprocessingmethod;
+
+	QString pubchemsparqlendpoint;
+
+	QString openrouterapiendpoint;
+	QString openrouterkey;
+	QString openroutermodel;
+
+	QString groqapiendpoint;
+	QString groqkey;
+	QString groqmodel;
+
+	QString googleapiendpoint;
+	QString googlekey;
+	QString googlemodel;
+
+	QString openaiapiendpoint;
+	QString openaikey;
+	QString openaimodel;
+
+	QString namesprompt;
+	QString organismsprompt;
+	QString biologicalfunctionprompt;
 
 	int rawdataprocessingmethod;
 

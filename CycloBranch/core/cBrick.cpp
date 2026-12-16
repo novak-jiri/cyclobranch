@@ -402,32 +402,4 @@ eResidueLossType cBrick::getResidueLossType() {
 }
 
 
-void cBrick::store(ofstream& os) {
-	storeString(name, os);
-	storeStringVector(acronyms, os);
-	storeStringVector(references, os);
-	storeString(summary, os);
-	storeStringIntMap(summarymap, os);
-	os.write((char *)&mass, sizeof(double));
-	storeString(composition, os);
-	os.write((char *)&artificial, sizeof(bool));
-	os.write((char *)&residuelosstype, sizeof(eResidueLossType));
-	storeString(losses, os);
-	storeIntVector(lossids, os);
-}
-
-
-void cBrick::load(ifstream& is) {
-	loadString(name, is);
-	loadStringVector(acronyms, is);
-	loadStringVector(references, is);
-	loadString(summary, is);
-	loadStringIntMap(summarymap, is);
-	is.read((char *)&mass, sizeof(double));
-	loadString(composition, is);
-	is.read((char *)&artificial, sizeof(bool));
-	is.read((char *)&residuelosstype, sizeof(eResidueLossType));
-	loadString(losses, is);
-	loadIntVector(lossids, is);
-}
 

@@ -1046,14 +1046,30 @@ struct cFragmentIonType {
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		storeString(name, os);
+		storeString(summary, os);
+		storeStringIntMap(summarymap, os);
+		os.write((char *)&massdifference, sizeof(double));
+		os.write((char *)&nterminal, sizeof(bool));
+		os.write((char *)&cterminal, sizeof(bool));
+		os.write((char *)&positive, sizeof(bool));
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		loadString(name, is);
+		loadString(summary, is);
+		loadStringIntMap(summarymap, is);
+		is.read((char *)&massdifference, sizeof(double));
+		is.read((char *)&nterminal, sizeof(bool));
+		is.read((char *)&cterminal, sizeof(bool));
+		is.read((char *)&positive, sizeof(bool));
+	}
 
 };
 
@@ -1110,14 +1126,35 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		size = (int)fragmentions.size();
+		os.write((char *)&size, sizeof(int));
+		for (auto it = fragmentions.begin(); it != fragmentions.end(); ++it) {
+			os.write((char *)&it->first, sizeof(eFragmentIonType));
+			it->second.store(os);
+		}
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		int size;
+		eFragmentIonType iontype;
+		cFragmentIonType description;
+
+		is.read((char *)&size, sizeof(int));
+		fragmentions.clear();
+		for (int i = 0; i < size; i++) {
+			is.read((char *)&iontype, sizeof(eFragmentIonType));
+			description.load(is);
+			fragmentions[iontype] = description;
+		}
+	}
 
 };
 
@@ -1215,14 +1252,22 @@ struct neutralLoss {
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		storeString(summary, os);
+		storeStringIntMap(summarymap, os);
+		os.write((char *)&massdifference, sizeof(double));
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		loadString(summary, is);
+		loadStringIntMap(summarymap, is);
+		is.read((char *)&massdifference, sizeof(double));
+	}
 
 };
 

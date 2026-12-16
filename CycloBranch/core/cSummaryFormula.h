@@ -191,14 +191,20 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		storeString(formula, os);
+		os.write((char *)&partial, sizeof(bool));
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		loadString(formula, is);
+		is.read((char *)&partial, sizeof(bool));
+	}
 
 
 	/**

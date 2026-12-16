@@ -102,6 +102,7 @@ private:
 	QAction* actionSaveDatabase;
 	QAction* actionSaveDatabaseAs;
 	QAction* actionImportDatabase;
+	QAction* actionImportFromWikidata;
 	QAction* actionCloseWindow;
 
 	QToolBar* toolbarEdit;
@@ -155,6 +156,8 @@ private:
 
 	void setDataModified(bool datamodified);
 
+	QString lastorganismname;
+
 
 protected:
 
@@ -193,6 +196,8 @@ private slots:
 	void createNewDatabase();
 
 	void importDatabase();
+
+	void importFromWikidata();
 
 	void selectAll();
 

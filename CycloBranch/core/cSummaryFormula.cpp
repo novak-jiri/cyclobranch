@@ -622,18 +622,6 @@ cPeaksList cSummaryFormula::getIsotopePattern(double fwhm, int charge, bool posi
 }
 
 
-void cSummaryFormula::store(ofstream& os) {
-	storeString(formula, os);
-	os.write((char *)&partial, sizeof(bool));
-}
-
-
-void cSummaryFormula::load(ifstream& is) {
-	loadString(formula, is);
-	is.read((char *)&partial, sizeof(bool));
-}
-
-
 bool cSummaryFormula::equals(cSummaryFormula& secondformula) {
 	if ((partial == secondformula.partial) && (formula.compare(secondformula.formula) == 0)) {
 		return true;

@@ -51,13 +51,11 @@ private:
 	int paralleloutputstate;
 	int paralleloutputsize;
 
-	string getCurrentTime(QTime& time);
+	string getCurrentTime(int time);
 
-	void singleThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpectrum* testspectrum = 0, vector< vector< vector<int> > >* testhintsindexvector = 0, cTheoreticalSpectrumList* testlistoftheoreticalspectra = 0, vector< vector<cPeaksList> >* testunmatchedpeaksvector = 0);
+	void singleThreadMS1(cMainThread* os, QTime& time, int& generatepeakstime, int& analysistime, int& processingtime, cTheoreticalSpectrum* testspectrum = 0, vector< vector< vector<int> > >* testhintsindexvector = 0, cTheoreticalSpectrumList* testlistoftheoreticalspectra = 0, vector< vector<cPeaksList> >* testunmatchedpeaksvector = 0);
 
-	void multiThreadMS1(cMainThread* os, QTime& time, cTheoreticalSpectrum* testspectrum = 0, vector< vector< vector<int> > >* testhintsindexvector = 0, cTheoreticalSpectrumList* testlistoftheoreticalspectra = 0, vector< vector<cPeaksList> >* testunmatchedpeaksvector = 0);
-
-	void initParallelOutputState(int size);
+	void multiThreadMS1(cMainThread* os, QTime& time, int& generatepeakstime, int& analysistime, int& processingtime, cTheoreticalSpectrum* testspectrum = 0, vector< vector< vector<int> > >* testhintsindexvector = 0, cTheoreticalSpectrumList* testlistoftheoreticalspectra = 0, vector< vector<cPeaksList> >* testunmatchedpeaksvector = 0);
 
 	void serializeSpectrumPool(vector<cTheoreticalSpectrum*>& spectrumpool, cTheoreticalSpectrum& ts);
 
@@ -65,11 +63,13 @@ private:
 
 	void serializeUnmatchedPeaksPool(int peaklistseriesvectorid, vector< vector<cPeaksList> >& unmatchedpeakspool, vector< vector<cPeaksList> >& unmatchedpeaks);
 
-	void serializeTheoreticalSpectrumListPool(int peaklistseriesvectorid, vector<cTheoreticalSpectrumList*>& theoreticalspectrumlistpool, cTheoreticalSpectrumList& theoreticalspectrumlist);
+	void serializeTheoreticalSpectrumListPool(int peaklistseriesvectorid, vector< vector<cTheoreticalSpectrum> >& theoreticalspectrumlistpool, cTheoreticalSpectrumList& theoreticalspectrumlist);
 
 	void printMatrix(cPeaksList& peaklist);
 
 	void printIonEstimations(cPeaksList& peaklist);
+
+	void calculateFDR(int peaklistseriesvectorid, vector<double>& targetscoresvector, vector<double>& fdrs);
 
 
 public:
@@ -146,7 +146,14 @@ public:
 
 
 	/**
-		\brief Add a value to the output state (for internal threads).
+		\brief Initialize a state of the calculation if multiple threads are used.
+		\param size size
+	*/
+	void initParallelOutputState(int size);
+
+
+	/**
+		\brief Update a state of the calculation if multiple threads are used.
 		\param value value
 	*/
 	void addToParallelOutputState(int value);

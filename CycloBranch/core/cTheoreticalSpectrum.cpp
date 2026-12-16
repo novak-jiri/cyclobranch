@@ -34,32 +34,6 @@ int getNumberOfScoreHits(vector<double>& scores, double value) {
 }
 
 
-void matchedSeries::store(ofstream& os) {
-	int size;
-
-	size = (int)series.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < (int)series.size(); i++) {
-		os.write((char *)&series[i], sizeof(int));
-	}
-
-	storeString(name, os);
-}
-
-
-void matchedSeries::load(ifstream& is) {
-	int size;
-
-	is.read((char *)&size, sizeof(int));
-	series.resize(size);
-	for (int i = 0; i < (int)series.size(); i++) {
-		is.read((char *)&series[i], sizeof(int));
-	}
-
-	loadString(name, is);
-}
-
-
 void cTheoreticalSpectrum::clearFalseHits(map<eFragmentIonType, map<int, vector<int> > >& series, vector<eFragmentIonType>& ions, vector<int>& losses) {
 	for (int i = 0; i < (int)ions.size(); i++) {
 
@@ -2047,6 +2021,92 @@ void cTheoreticalSpectrum::removePatternsUnderAnnotationThreshold(cPeaksList& th
 }
 
 
+void cTheoreticalSpectrum::removePeaksOutsideLockMassError(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks) {
+	for (int i = 0; i < theoreticalpeaksrealsize; i++) {
+		if (theoreticalpeaks[i].isotope) {
+			continue;
+		}
+
+		if (theoreticalpeaks[i].matched > 0) {
+			if (fabs(ppmError(experimentalpeaks[theoreticalpeaks[i].matchedid].mzratio, theoreticalpeaks[i].mzratio)) > fabs(parameters->lockmassvalue - experimentalpeaks[theoreticalpeaks[i].matchedid].mzratio) / 100.0 + 0.5) {
+				experimentalmatches[theoreticalpeaks[i].matchedid].erase(experimentalmatches[theoreticalpeaks[i].matchedid].find(i));
+				experimentalpeaks[theoreticalpeaks[i].matchedid].matched--;
+
+				theoreticalpeaks[i].matched--;
+				theoreticalpeaks[i].matchedid = -1;
+			}
+		}
+	}
+}
+
+
+void cTheoreticalSpectrum::removePatternsOutsideLockMassError(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks) {
+	if (theoreticalpeaksrealsize == 0) {
+		return;
+	}
+
+	int groupid = theoreticalpeaks[0].groupid;
+	int start = 0;
+	int stop = 0;
+	int maximumintensityid = 0;
+	double maximumintensity = theoreticalpeaks[0].relativeintensity;
+	bool cleargroup = false;
+
+	double maximumexperimentalintensityrelative;
+	if (theoreticalpeaks[maximumintensityid].matched) {
+		maximumexperimentalintensityrelative = experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].relativeintensity;
+	}
+
+	for (int i = 0; i < theoreticalpeaksrealsize; i++) {
+		if (groupid == theoreticalpeaks[i].groupid) {
+			if (theoreticalpeaks[i].relativeintensity > maximumintensity) {
+				maximumintensityid = i;
+				maximumintensity = theoreticalpeaks[i].relativeintensity;
+				if (theoreticalpeaks[i].matched) {
+					maximumexperimentalintensityrelative = experimentalpeaks[theoreticalpeaks[i].matchedid].relativeintensity;
+				}
+			}
+
+			stop = i;
+		}
+
+		if ((groupid != theoreticalpeaks[i].groupid) || (i == theoreticalpeaksrealsize - 1)) {
+
+			if (theoreticalpeaks[maximumintensityid].matched > 0) {
+				if (fabs(ppmError(experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].mzratio, theoreticalpeaks[maximumintensityid].mzratio)) > fabs(parameters->lockmassvalue - experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].mzratio) / 100.0 + 0.5) {
+					cleargroup = true;
+				}
+			}
+			else {
+				cleargroup = true;
+			}
+
+			if (cleargroup) {
+				for (int j = start; j <= stop; j++) {
+					if (theoreticalpeaks[j].matched > 0) {
+						experimentalmatches[theoreticalpeaks[j].matchedid].erase(experimentalmatches[theoreticalpeaks[j].matchedid].find(j));
+						experimentalpeaks[theoreticalpeaks[j].matchedid].matched--;
+
+						theoreticalpeaks[j].matched--;
+						theoreticalpeaks[j].matchedid = -1;
+					}
+				}
+			}
+
+			groupid = theoreticalpeaks[i].groupid;
+			start = i;
+			stop = i;
+			maximumintensityid = i;
+			maximumintensity = theoreticalpeaks[i].relativeintensity;
+			cleargroup = false;
+			if (theoreticalpeaks[i].matched) {
+				maximumexperimentalintensityrelative = experimentalpeaks[theoreticalpeaks[i].matchedid].relativeintensity;
+			}
+		}
+	}
+}
+
+
 void cTheoreticalSpectrum::removeUnmatchedPatternsFineSpectra(cPeaksList& theoreticalpeaks, int theoreticalpeaksrealsize, cPeaksList& experimentalpeaks) {
 	if (theoreticalpeaksrealsize == 0) {
 		return;
@@ -2678,6 +2738,8 @@ void cTheoreticalSpectrum::removeUnmatchedPatternsByIntensityRatio(cPeaksList& t
 	double minimummatchedintensity = DBL_MAX;
 	bool cleargroup = false;
 
+	bool completepatternrequired = false;
+
 	double maximumexperimentalintensity;
 	if (theoreticalpeaks[maximumintensityid].matched) {
 		maximumexperimentalintensity = experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].relativeintensity;
@@ -2728,7 +2790,7 @@ void cTheoreticalSpectrum::removeUnmatchedPatternsByIntensityRatio(cPeaksList& t
 							}
 						}
 						else {
-							if ((parameters->fwhm >= 0.01) && (theoreticalpeaks[j].relativeintensity > minimummatchedintensity)) {
+							if (completepatternrequired && (parameters->fwhm >= 0.01) && (theoreticalpeaks[j].relativeintensity > minimummatchedintensity)) {
 								cleargroup = true;
 								break;
 							}
@@ -2879,7 +2941,7 @@ void cTheoreticalSpectrum::calculateEnvelopeScores(cPeaksList& theoreticalpeaks,
 	if (theoreticalpeaks[maximumintensityid].matched) {
 		maximumexperimentalintensity = experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].relativeintensity;
 	}
-	int matchedpeaks = 0;
+	//int matchedpeaks = 0;
 
 	for (int i = 0; i < theoreticalpeaksrealsize; i++) {
 
@@ -2899,6 +2961,7 @@ void cTheoreticalSpectrum::calculateEnvelopeScores(cPeaksList& theoreticalpeaks,
 		// normalize the theoretical intensities
 		if (groupid != theoreticalpeaks[i].groupid) {
 			if (theoreticalpeaks[maximumintensityid].matched) {
+				/*
 				for (int j = start; j <= stop; j++) {
 					if (theoreticalpeaks[j].matched) {
 						//envelopescore += fabs(theoreticalpeaks[j].relativeintensity - experimentalpeaks[theoreticalpeaks[j].matchedid].relativeintensity / experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].relativeintensity * 100.0);
@@ -2910,6 +2973,8 @@ void cTheoreticalSpectrum::calculateEnvelopeScores(cPeaksList& theoreticalpeaks,
 						}
 					}
 				}
+				*/
+
 				//envelopescore = getStandardIntensityDeviation(theoreticalpeaks, start, stop, maximumexperimentalintensity);
 				envelopescore = getAngleDistance(theoreticalpeaks, start, stop);
 				//envelopescore = getStandardPPMDeviation(theoreticalpeaks, start, stop);
@@ -2934,12 +2999,13 @@ void cTheoreticalSpectrum::calculateEnvelopeScores(cPeaksList& theoreticalpeaks,
 			if (theoreticalpeaks[i].matched) {
 				maximumexperimentalintensity = experimentalpeaks[theoreticalpeaks[i].matchedid].relativeintensity;
 			}
-			matchedpeaks = 0;
+			//matchedpeaks = 0;
 		}
 
 	}
 
 	if (theoreticalpeaks[maximumintensityid].matched) {
+		/*
 		for (int j = start; j <= stop; j++) {
 			if (theoreticalpeaks[j].matched) {
 				//envelopescore += fabs(theoreticalpeaks[j].relativeintensity - experimentalpeaks[theoreticalpeaks[j].matchedid].relativeintensity / experimentalpeaks[theoreticalpeaks[maximumintensityid].matchedid].relativeintensity * 100.0);
@@ -2951,6 +3017,8 @@ void cTheoreticalSpectrum::calculateEnvelopeScores(cPeaksList& theoreticalpeaks,
 				}
 			}
 		}
+		*/
+
 		//envelopescore = getStandardIntensityDeviation(theoreticalpeaks, start, stop, maximumexperimentalintensity);
 		envelopescore = getAngleDistance(theoreticalpeaks, start, stop);
 		//envelopescore = getStandardPPMDeviation(theoreticalpeaks, start, stop);
@@ -3209,7 +3277,7 @@ double cTheoreticalSpectrum::getAngleDistance(cPeaksList& theoreticalpeaks, int 
 		}
 	}
 
-	if (theoreticalintensities.empty() || experimentalintensities.empty()) {
+	if ((theoreticalintensities.size() < 3) || (theoreticalintensities.size() != experimentalintensities.size())) {
 		return 1;
 	}
 
@@ -5094,6 +5162,10 @@ void cTheoreticalSpectrum::getHintsIndex(int id, int peaklistseriesvectorid, cTh
 	}
 
 	if (parameters->generateisotopepattern) {
+		if (parameters->enablelockmass) {
+			removePatternsOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePatternsUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -5108,6 +5180,10 @@ void cTheoreticalSpectrum::getHintsIndex(int id, int peaklistseriesvectorid, cTh
 		}
 	}
 	else {
+		if (parameters->enablelockmass) {
+			removePeaksOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePeaksUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -5122,9 +5198,9 @@ void cTheoreticalSpectrum::getHintsIndex(int id, int peaklistseriesvectorid, cTh
 		removeUnmatchedMetalIsotopes(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 	}
 
-	if (parameters->generateisotopepattern) {
-		removeDecoyPeakMatches(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
-	}
+	//if (parameters->generateisotopepattern) {
+	//	removeDecoyPeakMatches(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+	//}
 
 	for (int i = 0; i < (int)experimentalpeaks.size(); i++) {
 		for (auto it = experimentalmatches[i].begin(); it != experimentalmatches[i].end(); ++it) {
@@ -5156,6 +5232,10 @@ void cTheoreticalSpectrum::compareMSSpectrum(int id, int peaklistseriesvectorid,
 	}
 
 	if (parameters->generateisotopepattern) {
+		if (parameters->enablelockmass) {
+			removePatternsOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePatternsUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -5170,6 +5250,10 @@ void cTheoreticalSpectrum::compareMSSpectrum(int id, int peaklistseriesvectorid,
 		}
 	}
 	else {
+		if (parameters->enablelockmass) {
+			removePeaksOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePeaksUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -5282,6 +5366,10 @@ void cTheoreticalSpectrum::compareAverageMSSpectrum(cPeaksList& averagespectrum,
 	searchForPeakPairs(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks, parameters->fragmentmasserrortolerance);
 
 	if (parameters->generateisotopepattern) {
+		if (parameters->enablelockmass) {
+			removePatternsOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePatternsUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -5296,6 +5384,10 @@ void cTheoreticalSpectrum::compareAverageMSSpectrum(cPeaksList& averagespectrum,
 		}
 	}
 	else {
+		if (parameters->enablelockmass) {
+			removePeaksOutsideLockMassError(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
+		}
+
 		if ((parameters->minimumannotationintensityrelative > parameters->minimumrelativeintensitythreshold) || (parameters->minimumannotationintensityabsolute > parameters->minimumabsoluteintensitythreshold)) {
 			removePeaksUnderAnnotationThreshold(*tsfullpeaklist, tsfull.getNumberOfPeaks(), experimentalpeaks);
 		}
@@ -6342,174 +6434,6 @@ void cTheoreticalSpectrum::setFDRs(vector<double>& targetscoresvector, vector<do
 			}
 		}
 		unmatchedpeaksinmatchedpatterns = updatedunmatchedpeaks;
-	}
-}
-
-
-void cTheoreticalSpectrum::store(ofstream& os) {
-	int size, size2;
-
-	theoreticalpeaks.store(os);
-	experimentalpeaks.store(os);
-	candidate.store(os);
-
-	os.write((char *)&experimentalpeaksmatched, sizeof(int));
-
-	size = (int)experimentalmatches.size();
-	os.write((char *)&size, sizeof(int));
-	for (int i = 0; i < size; i++) {
-		size2 = (int)experimentalmatches[i].size();
-		os.write((char *)&size2, sizeof(int));
-		for (auto it = experimentalmatches[i].begin(); it != experimentalmatches[i].end(); ++it) {
-			os.write((char *)&(*it), sizeof(int));
-		}
-	}
-
-	os.write((char *)&scrambledpeaksmatched, sizeof(int));
-
-	size = (int)matchedions.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = matchedions.begin(); it != matchedions.end(); ++it) {
-		os.write((char *)&it->first, sizeof(eFragmentIonType));
-		
-		size = (int)it->second.size();
-		os.write((char *)&size, sizeof(int));
-		for (auto it2 = it->second.begin(); it2 != it->second.end(); ++it2) {
-			os.write((char *)&it2->first, sizeof(int));
-			os.write((char *)&it2->second, sizeof(int));
-		}
-	}
-
-	os.write((char *)&peakstested, sizeof(int));
-	os.write((char *)&experimentalpeaksmatchedratio, sizeof(double));
-	os.write((char *)&weightedpeaksratio, sizeof(double));
-	os.write((char *)&cosinesimilarity, sizeof(double));
-
-	os.write((char *)&unmatchedexperimentalpeakscount, sizeof(int));
-	storeString(coveragebyseries, os);
-
-	os.write((char *)&valid, sizeof(bool));
-	os.write((char *)&sumofrelativeintensities, sizeof(double));
-
-	storeStringVector(rotationslabels, os);
-
-	os.write((char *)&validposition, sizeof(int));
-	os.write((char *)&reversevalidposition, sizeof(int));
-	os.write((char *)&seriescompleted, sizeof(int));
-	os.write((char *)&pathid, sizeof(int));
-
-	size = (int)targetscores.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = targetscores.begin(); it != targetscores.end(); ++it) {
-		os.write((char *)&it->first, sizeof(int));
-		os.write((char *)&it->second, sizeof(double));
-	}
-
-	size = (int)decoyscores.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = decoyscores.begin(); it != decoyscores.end(); ++it) {
-		os.write((char *)&it->first, sizeof(int));
-		os.write((char *)&it->second, sizeof(double));
-	}
-
-	size = (int)fdrscores.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = fdrscores.begin(); it != fdrscores.end(); ++it) {
-		os.write((char *)&it->first, sizeof(int));
-		os.write((char *)&it->second, sizeof(double));
-	}
-}
-
-
-void cTheoreticalSpectrum::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	int size, size2;
-	eFragmentIonType iontype;
-	int losstype;
-	int number;
-	double value;
-	set<int> setint;
-
-	parameters = 0;
-
-	theoreticalpeaks.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-	experimentalpeaks.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-	candidate.load(is);
-
-	is.read((char *)&experimentalpeaksmatched, sizeof(int));
-
-	is.read((char *)&size, sizeof(int));
-	experimentalmatches.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&size2, sizeof(int));
-		setint.clear();
-		for (int j = 0; j < size2; j++) {
-			is.read((char *)&number, sizeof(int));
-			setint.insert(number);
-		}
-		experimentalmatches.push_back(setint);
-	}
-
-	is.read((char *)&scrambledpeaksmatched, sizeof(int));
-
-	is.read((char *)&size, sizeof(int));
-	matchedions.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&iontype, sizeof(eFragmentIonType));
-
-		is.read((char *)&size2, sizeof(int));
-		for (int j = 0; j < size2; j++) {
-			is.read((char *)&losstype, sizeof(int));
-			is.read((char *)&number, sizeof(int));
-			matchedions[iontype][losstype] = number;
-		}
-	}
-
-	is.read((char *)&peakstested, sizeof(int));
-	is.read((char *)&experimentalpeaksmatchedratio, sizeof(double));
-	is.read((char *)&weightedpeaksratio, sizeof(double));
-
-	if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 22)) {
-		is.read((char *)&cosinesimilarity, sizeof(double));
-	}
-	else {
-		cosinesimilarity = 0;
-	}
-
-	is.read((char *)&unmatchedexperimentalpeakscount, sizeof(int));
-	loadString(coveragebyseries, is);
-
-	is.read((char *)&valid, sizeof(bool));
-	is.read((char *)&sumofrelativeintensities, sizeof(double));
-
-	loadStringVector(rotationslabels, is);
-
-	is.read((char *)&validposition, sizeof(int));
-	is.read((char *)&reversevalidposition, sizeof(int));
-	is.read((char *)&seriescompleted, sizeof(int));
-	is.read((char *)&pathid, sizeof(int));
-
-	is.read((char *)&size, sizeof(int));
-	targetscores.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&number, sizeof(int));
-		is.read((char *)&value, sizeof(double));
-		targetscores[number] = value;
-	}
-
-	is.read((char *)&size, sizeof(int));
-	decoyscores.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&number, sizeof(int));
-		is.read((char *)&value, sizeof(double));
-		decoyscores[number] = value;
-	}
-
-	is.read((char *)&size, sizeof(int));
-	fdrscores.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&number, sizeof(int));
-		is.read((char *)&value, sizeof(double));
-		fdrscores[number] = value;
 	}
 }
 

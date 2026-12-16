@@ -1,18 +1,6 @@
 #include "core/cDeNovoGraphNode.h"
 
 
-void nodeEdge::store(ofstream& os) {
-	os.write((char *)&nodeid, sizeof(int));
-	os.write((char *)&edgeid, sizeof(int));
-}
-
-
-void nodeEdge::load(ifstream& is) {
-	is.read((char *)&nodeid, sizeof(int));
-	is.read((char *)&edgeid, sizeof(int));
-}
-
-
 bool operator == (nodeEdge const& a, nodeEdge const& b) {
 	return (a.nodeid == b.nodeid) && (a.edgeid == b.edgeid);
 }

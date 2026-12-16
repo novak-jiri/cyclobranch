@@ -59,5 +59,8 @@
         <file>images/icons/pattern.png</file>
         <file>images/icons/formula.png</file>
         <file>images/icons/features.png</file>
+        <file>images/icons/searchp.png</file>
+        <file>images/icons/searchw.png</file>
+        <file>images/icons/searchai.png</file>
     </qresource>
 </RCC>

@@ -56,6 +56,37 @@ enum eScoreType {
 
 
 /**
+	\brief An auxiliary structure for search hints.
+*/
+struct hintStructure {
+
+	/**
+		\brief m/z value.
+	*/
+	double mz;
+
+
+	/**
+		\brief Relative intensity.
+	*/
+	double relint;
+
+
+	/**
+		\brief Absolute intensity.
+	*/
+	double absint;
+
+
+	/**
+		\brief Spectrum ID.
+	*/
+	int id;
+
+};
+
+
+/**
 	\brief Check Senior's filtering rules.
 	\param combarray current combination of elements
 	\param valences vector of valences
@@ -238,6 +269,24 @@ public:
 
 
 	/**
+		\brief Remove Gibbs peaks.
+	*/
+	bool removegibbspeaks;
+
+
+	/**
+		\brief Enable lock mass.
+	*/
+	bool enablelockmass;
+
+
+	/**
+		\brief Lock mass value.
+	*/
+	double lockmassvalue;
+
+
+	/**
 		\brief Enable 54Fe/56Fe ratio.
 	*/
 	bool enableratio54Fe56Fe;
@@ -361,6 +410,48 @@ public:
 		\brief Maximum ratio 68Zn/64Zn.
 	*/
 	double maxratio68Zn64Zn;
+
+
+	/**
+		\brief Enable 13C/12C ratio.
+	*/
+	bool enableratio13C12C;
+
+
+	/**
+		\brief Minimum ratio 13C/12C.
+	*/
+	double minratio13C12C;
+
+
+	/**
+		\brief Maximum ratio 13C/12C.
+	*/
+	double maxratio13C12C;
+
+
+	/**
+		\brief Check for false positive annotations of 13C.
+	*/
+	bool falsepositive13C;
+
+
+	/**
+		\brief Check for protonated ion if a sodium adduct ion is detected.
+	*/
+	bool protonatedforNa;
+
+
+	/**
+		\brief Check for protonated ion if a potassium adduct ion is detected.
+	*/
+	bool protonatedforK;
+
+
+	/**
+		\brief Enable fast preprocessing.
+	*/
+	bool enablefastpreprocessing;
 
 
 	/**
@@ -718,9 +809,21 @@ public:
 
 
 	/**
-		\brief An auxiliary map to store search results from PubChem in Compound Search mode.
+		\brief An auxiliary map to store search results from PubChem.
 	*/
 	map<string, int> pchemresults;
+
+
+	/**
+		\brief An auxiliary map to store search results from Wikidata.
+	*/
+	map<string, int> wikidataresults;
+
+
+	/**
+		\brief An auxiliary map to store search results from AI.
+	*/
+	map<string, int> airesults;
 
 
 	/**
@@ -832,10 +935,249 @@ public:
 
 
 	/**
+		\brief Check if a compound can be detected in experimental spectra (a preprocessing step during the de novo analysis in MS1 level).
+		\param hintsvector an auxiliary vector of vectors containing experimental peaks from all spectra in a given dataset
+		\param ionsfortheoreticalspectraMS1hasFe determines if the ion types to be searched include Fe
+		\param ionsfortheoreticalspectraMS1hasNi determines if the ion types to be searched include Ni
+		\param ionsfortheoreticalspectraMS1hasCu determines if the ion types to be searched include Cu
+		\param ionsfortheoreticalspectraMS1hasZn determines if the ion types to be searched include Zn
+		\param ionsfortheoreticalspectraMS1hasNa determines if the ion types to be searched include Na
+		\param ionsfortheoreticalspectraMS1hasK determines if the ion types to be searched include K
+		\param ionssize the number of ion types to be searched
+		\param sumofmasses sum of masses of chemical elements in the tested formula
+		\param fileids an output set of ids of datasets containing given compound
+		\param kstarts an auxiliary vector determining the ranges of spectra to be searched (starting ids)
+		\param kends an auxiliary vector determining the ranges of spectra to be searched (ending ids)
+	*/
+	void checkDatasetsForDeNovo(vector<vector<hintStructure> >& hintsvector, vector<bool>& ionsfortheoreticalspectraMS1hasFe, vector<bool>& ionsfortheoreticalspectraMS1hasNi, vector<bool>& ionsfortheoreticalspectraMS1hasCu, vector<bool>& ionsfortheoreticalspectraMS1hasZn, vector<bool>& ionsfortheoreticalspectraMS1hasNa, vector<bool>& ionsfortheoreticalspectraMS1hasK, size_t ionssize, double sumofmasses, set<int>& fileids, vector<int>& kstarts, vector<int>& kends);
+
+
+	/**
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+		string s;
+
+		iondefinitions.store(os);
+
+		os.write((char *)&peptidetype, sizeof(ePeptideType));
+
+		size = (int)peaklistfilenames.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < size; i++) {
+			storeString(peaklistfilenames[i], os);
+		}
+
+		storeString(originalpeaklistfilenames, os);
+
+		size = (int)peaklistfileformats.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < size; i++) {
+			os.write((char *)&peaklistfileformats[i], sizeof(ePeakListFileFormat));
+		}
+
+		size = (int)peaklistseriesvector.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < size; i++) {
+			peaklistseriesvector[i].store(os);
+		}
+
+		os.write((char *)&useprofiledata, sizeof(bool));
+		os.write((char *)&convertprofiledata, sizeof(bool));
+
+		storeString(profiledatafilename, os);
+
+		os.write((char *)&linebafprocessing, sizeof(int));
+
+		os.write((char *)&scannumber, sizeof(int));
+		os.write((char *)&precursormass, sizeof(double));
+
+		storeString(precursoradduct, os);
+		storeStringVector(metaladducts, os);
+
+		os.write((char *)&precursormasserrortolerance, sizeof(double));
+		os.write((char *)&precursorcharge, sizeof(int));
+		os.write((char *)&fragmentmasserrortolerance, sizeof(double));
+		os.write((char *)&minimumrelativeintensitythreshold, sizeof(double));
+		os.write((char *)&minimumabsoluteintensitythreshold, sizeof(unsigned));
+		os.write((char *)&minimummz, sizeof(double));
+		os.write((char *)&maximummz, sizeof(double));
+		os.write((char *)&minimumrt, sizeof(double));
+		os.write((char *)&maximumrt, sizeof(double));
+		os.write((char *)&fwhm, sizeof(double));
+		os.write((char*)&removegibbspeaks, sizeof(bool));
+
+		os.write((char*)&enablelockmass, sizeof(bool));
+		os.write((char *)&lockmassvalue, sizeof(double));
+
+		os.write((char *)&enableratio54Fe56Fe, sizeof(bool));
+		os.write((char *)&enableratio60Ni58Ni, sizeof(bool));
+		os.write((char *)&enableratio62Ni58Ni, sizeof(bool));
+		os.write((char *)&enableratio65Cu63Cu, sizeof(bool));
+		os.write((char *)&enableratio66Zn64Zn, sizeof(bool));
+		os.write((char *)&enableratio67Zn64Zn, sizeof(bool));
+		os.write((char *)&enableratio68Zn64Zn, sizeof(bool));
+		os.write((char *)&enableratio13C12C, sizeof(bool));
+
+		os.write((char *)&minratio54Fe56Fe, sizeof(double));
+		os.write((char *)&maxratio54Fe56Fe, sizeof(double));
+
+		os.write((char *)&minratio60Ni58Ni, sizeof(double));
+		os.write((char *)&maxratio60Ni58Ni, sizeof(double));
+
+		os.write((char *)&minratio62Ni58Ni, sizeof(double));
+		os.write((char *)&maxratio62Ni58Ni, sizeof(double));
+
+		os.write((char *)&minratio65Cu63Cu, sizeof(double));
+		os.write((char *)&maxratio65Cu63Cu, sizeof(double));
+
+		os.write((char *)&minratio66Zn64Zn, sizeof(double));
+		os.write((char *)&maxratio66Zn64Zn, sizeof(double));
+
+		os.write((char *)&minratio67Zn64Zn, sizeof(double));
+		os.write((char *)&maxratio67Zn64Zn, sizeof(double));
+
+		os.write((char *)&minratio68Zn64Zn, sizeof(double));
+		os.write((char *)&maxratio68Zn64Zn, sizeof(double));
+
+		os.write((char *)&minratio13C12C, sizeof(double));
+		os.write((char *)&maxratio13C12C, sizeof(double));
+
+		os.write((char*)&falsepositive13C, sizeof(bool));
+
+		os.write((char*)&protonatedforNa, sizeof(bool));
+		os.write((char*)&protonatedforK, sizeof(bool));
+
+		os.write((char *)&enablefastpreprocessing, sizeof(bool));
+
+		storeString(bricksdatabasefilename, os);
+		bricksdatabase.store(os);
+
+		os.write((char *)&maximumbricksincombinationbegin, sizeof(int));
+		os.write((char *)&maximumbricksincombinationmiddle, sizeof(int));
+		os.write((char *)&maximumbricksincombinationend, sizeof(int));
+		os.write((char *)&maximumbricksincombination, sizeof(int));
+		os.write((char *)&maximumcumulativemass, sizeof(double));
+		storeString(modificationsfilename, os);
+
+		size = (int)searchedmodifications.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)searchedmodifications.size(); i++) {
+			searchedmodifications[i].store(os);
+		}
+
+		os.write((char *)&maximumnumberofthreads, sizeof(int));
+		os.write((char *)&mode, sizeof(eModeType));
+		os.write((char *)&scoretype, sizeof(eScoreType));
+		os.write((char *)&maximumcombinedlosses, sizeof(int));
+		os.write((char *)&maximumcombinedelements, sizeof(int));
+		//os.write((char *)&clearhitswithoutparent, sizeof(bool));
+		os.write((char *)&reportunmatchedtheoreticalpeaks, sizeof(bool));
+		os.write((char *)&generateisotopepattern, sizeof(bool));
+		os.write((char *)&minimumpatternsize, sizeof(int));
+		os.write((char *)&minimumfeaturesize, sizeof(int));
+		os.write((char *)&minimumiontypes, sizeof(int));
+		os.write((char *)&basicformulacheck, sizeof(bool));
+		os.write((char *)&advancedformulacheck, sizeof(bool));
+		os.write((char *)&noratiocheck, sizeof(bool));
+		os.write((char *)&calculatefdrs, sizeof(bool));
+		os.write((char *)&minimumannotationintensityrelative, sizeof(double));
+		os.write((char *)&minimumannotationintensityabsolute, sizeof(unsigned));
+		os.write((char *)&mzdifftolerance, sizeof(double));
+		os.write((char *)&intensitytolerance, sizeof(double));
+		os.write((char *)&cyclicnterminus, sizeof(bool));
+		os.write((char *)&cycliccterminus, sizeof(bool));
+		os.write((char *)&internalfragments, sizeof(bool));
+		os.write((char *)&enablescrambling, sizeof(bool));
+		os.write((char *)&similaritysearch, sizeof(bool));
+		os.write((char *)&regularblocksorder, sizeof(bool));
+		os.write((char *)&hitsreported, sizeof(int));
+
+		storeString(sequencetag, os);
+		storeString(originalsequencetag, os);
+		storeString(searchedsequence, os);
+		storeString(originalsearchedsequence, os);
+		storeString(searchedsequenceNtermmodif, os);
+		storeString(searchedsequenceCtermmodif, os);
+		storeString(searchedsequenceTmodif, os);
+		storeString(searchedsequenceformula, os);
+
+		os.write((char *)&maximumnumberofcandidates, sizeof(int));
+		os.write((char *)&blindedges, sizeof(int));
+
+		storeString(sequencedatabasefilename, os);
+		sequencedatabase.store(os);
+
+		size = (int)fragmentionsfordenovograph.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)fragmentionsfordenovograph.size(); i++) {
+			os.write((char *)&fragmentionsfordenovograph[i], sizeof(eFragmentIonType));
+		}
+
+		size = (int)ionsfortheoreticalspectraMS1.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)ionsfortheoreticalspectraMS1.size(); i++) {
+			ionsfortheoreticalspectraMS1[i].store(os);
+		}
+
+		size = (int)ionsfortheoreticalspectraMS2.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)ionsfortheoreticalspectraMS2.size(); i++) {
+			os.write((char *)&ionsfortheoreticalspectraMS2[i], sizeof(eFragmentIonType));
+		}
+
+		size = (int)neutrallossesdefinitions.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)neutrallossesdefinitions.size(); i++) {
+			neutrallossesdefinitions[i].store(os);
+		}
+
+		size = (int)originalneutrallossesdefinitions.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)originalneutrallossesdefinitions.size(); i++) {
+			originalneutrallossesdefinitions[i].store(os);
+		}
+
+		size = (int)neutrallossesfortheoreticalspectra.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)neutrallossesfortheoreticalspectra.size(); i++) {
+			os.write((char *)&neutrallossesfortheoreticalspectra[i], sizeof(int));
+		}
+
+		size = (int)originalneutrallossesfortheoreticalspectra.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)originalneutrallossesfortheoreticalspectra.size(); i++) {
+			os.write((char *)&originalneutrallossesfortheoreticalspectra[i], sizeof(int));
+		}
+
+		os.write((char *)&numberofgeneratedneutrallosses, sizeof(int));
+
+		size = (int)originalelementsdefinitions.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)originalelementsdefinitions.size(); i++) {
+			originalelementsdefinitions[i].store(os);
+		}
+
+		size = (int)originalelementsfortheoreticalspectra.size();
+		os.write((char *)&size, sizeof(int));
+		for (int i = 0; i < (int)originalelementsfortheoreticalspectra.size(); i++) {
+			os.write((char *)&originalelementsfortheoreticalspectra[i], sizeof(int));
+		}
+
+		storeStringVector(peakidtodesc, os);
+		storeStringVector(isotopeformulaidtodesc, os);
+		storeStringIntMap(pchemresults, os);
+		storeStringIntMap(wikidataresults, os);
+		storeStringIntMap(airesults, os);
+
+		os.write((char *)&defaultmaxx, sizeof(int));
+		os.write((char *)&defaultmaxy, sizeof(int));
+		os.write((char *)&defaultpixelsizex, sizeof(int));
+		os.write((char *)&defaultpixelsizey, sizeof(int));
+		os.write((char *)&vendor, sizeof(eVendorType));
+	}
 
 
 	/**
@@ -845,8 +1187,418 @@ public:
 		\param fileversionpart2 second number of .res the file version
 		\param fileversionpart3 third number of .res the file version
 	*/
-	void load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3);
+	template <typename TIFStream> void load(TIFStream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
+		int size;
+		string s;
 
+		os = 0;
+
+		iondefinitions.load(is);
+
+		is.read((char *)&peptidetype, sizeof(ePeptideType));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 0)) {
+			is.read((char *)&size, sizeof(int));
+			peaklistfilenames.resize(size);
+			for (int i = 0; i < size; i++) {
+				loadString(peaklistfilenames[i], is);
+			}
+
+			loadString(originalpeaklistfilenames, is);
+
+			is.read((char *)&size, sizeof(int));
+			peaklistfileformats.resize(size);
+			for (int i = 0; i < size; i++) {
+				is.read((char *)&peaklistfileformats[i], sizeof(ePeakListFileFormat));
+			}
+
+			is.read((char *)&size, sizeof(int));
+			peaklistseriesvector.resize(size);
+			for (int i = 0; i < size; i++) {
+				peaklistseriesvector[i].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+			}
+		}
+		else {
+			peaklistfilenames.resize(1);
+			loadString(peaklistfilenames[0], is);
+
+			originalpeaklistfilenames = peaklistfilenames[0];
+
+			peaklistfileformats.resize(1);
+			is.read((char *)&peaklistfileformats[0], sizeof(ePeakListFileFormat));
+
+			peaklistseriesvector.resize(1);
+			peaklistseriesvector[0].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+		}
+
+		is.read((char *)&useprofiledata, sizeof(bool));
+		is.read((char *)&convertprofiledata, sizeof(bool));
+
+		loadString(profiledatafilename, is);
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 18)) {
+			is.read((char *)&linebafprocessing, sizeof(int));
+		}
+		else {
+			linebafprocessing = 0;
+		}
+
+		is.read((char *)&scannumber, sizeof(int));
+		is.read((char *)&precursormass, sizeof(double));
+
+		loadString(precursoradduct, is);
+		loadStringVector(metaladducts, is);
+
+		is.read((char *)&precursormasserrortolerance, sizeof(double));
+		is.read((char *)&precursorcharge, sizeof(int));
+		is.read((char *)&fragmentmasserrortolerance, sizeof(double));
+		is.read((char *)&minimumrelativeintensitythreshold, sizeof(double));
+		is.read((char *)&minimumabsoluteintensitythreshold, sizeof(unsigned));
+		is.read((char *)&minimummz, sizeof(double));
+		is.read((char *)&maximummz, sizeof(double));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 29)) {
+			is.read((char *)&minimumrt, sizeof(double));
+			is.read((char *)&maximumrt, sizeof(double));
+		}
+		else {
+			minimumrt = 0;
+			maximumrt = 0;
+		}
+
+		is.read((char *)&fwhm, sizeof(double));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 120)) {
+			is.read((char*)&removegibbspeaks, sizeof(bool));
+		}
+		else {
+			removegibbspeaks = false;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 123)) {
+			is.read((char *)&enablelockmass, sizeof(bool));
+			is.read((char *)&lockmassvalue, sizeof(double));
+		}
+		else {
+			enablelockmass = false;
+			lockmassvalue = 0;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 34)) {
+			is.read((char *)&enableratio54Fe56Fe, sizeof(bool));
+			is.read((char *)&enableratio60Ni58Ni, sizeof(bool));
+			is.read((char *)&enableratio62Ni58Ni, sizeof(bool));
+			is.read((char *)&enableratio65Cu63Cu, sizeof(bool));
+			is.read((char *)&enableratio66Zn64Zn, sizeof(bool));
+			is.read((char *)&enableratio67Zn64Zn, sizeof(bool));
+			is.read((char *)&enableratio68Zn64Zn, sizeof(bool));
+		}
+		else {
+			enableratio54Fe56Fe = true;
+			enableratio60Ni58Ni = true;
+			enableratio62Ni58Ni = true;
+			enableratio65Cu63Cu = true;
+			enableratio66Zn64Zn = true;
+			enableratio67Zn64Zn = true;
+			enableratio68Zn64Zn = true;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 46)) {
+			is.read((char *)&enableratio13C12C, sizeof(bool));
+		}
+		else {
+			enableratio13C12C = true;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 37)) {
+			is.read((char *)&minratio54Fe56Fe, sizeof(double));
+			is.read((char *)&maxratio54Fe56Fe, sizeof(double));
+		}
+		else {
+			minratio54Fe56Fe = 0;
+			maxratio54Fe56Fe = 0.1;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 33)) {
+			is.read((char *)&minratio60Ni58Ni, sizeof(double));
+			is.read((char *)&maxratio60Ni58Ni, sizeof(double));
+
+			is.read((char *)&minratio62Ni58Ni, sizeof(double));
+			is.read((char *)&maxratio62Ni58Ni, sizeof(double));
+
+			is.read((char *)&minratio65Cu63Cu, sizeof(double));
+			is.read((char *)&maxratio65Cu63Cu, sizeof(double));
+
+			is.read((char *)&minratio66Zn64Zn, sizeof(double));
+			is.read((char *)&maxratio66Zn64Zn, sizeof(double));
+
+			is.read((char *)&minratio67Zn64Zn, sizeof(double));
+			is.read((char *)&maxratio67Zn64Zn, sizeof(double));
+
+			is.read((char *)&minratio68Zn64Zn, sizeof(double));
+			is.read((char *)&maxratio68Zn64Zn, sizeof(double));
+		}
+		else {
+			minratio60Ni58Ni = 0;
+			maxratio60Ni58Ni = 0.5;
+
+			minratio62Ni58Ni = 0;
+			maxratio62Ni58Ni = 0.1;
+
+			minratio65Cu63Cu = 0;
+			maxratio65Cu63Cu = 0.6;
+
+			minratio66Zn64Zn = 0;
+			maxratio66Zn64Zn = 0.7;
+
+			minratio67Zn64Zn = 0;
+			maxratio67Zn64Zn = 0.2;
+
+			minratio68Zn64Zn = 0;
+			maxratio68Zn64Zn = 0.5;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 46)) {
+			is.read((char *)&minratio13C12C, sizeof(double));
+			is.read((char *)&maxratio13C12C, sizeof(double));
+		}
+		else {
+			minratio13C12C = 0;
+			maxratio13C12C = 1.0;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 96)) {
+			is.read((char*)&falsepositive13C, sizeof(bool));
+		}
+		else {
+			falsepositive13C = false;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 129)) {
+			is.read((char*)&protonatedforNa, sizeof(bool));
+		}
+		else {
+			protonatedforNa = false;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 129)) {
+			is.read((char*)&protonatedforK, sizeof(bool));
+		}
+		else {
+			protonatedforK = false;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 53)) {
+			is.read((char *)&enablefastpreprocessing, sizeof(bool));
+		}
+		else {
+			enablefastpreprocessing = true;
+		}
+
+		loadString(bricksdatabasefilename, is);
+		bricksdatabase.load(is);
+
+		is.read((char *)&maximumbricksincombinationbegin, sizeof(int));
+		is.read((char *)&maximumbricksincombinationmiddle, sizeof(int));
+		is.read((char *)&maximumbricksincombinationend, sizeof(int));
+		is.read((char *)&maximumbricksincombination, sizeof(int));
+		is.read((char *)&maximumcumulativemass, sizeof(double));
+		loadString(modificationsfilename, is);
+
+		is.read((char *)&size, sizeof(int));
+		searchedmodifications.resize(size);
+		for (int i = 0; i < (int)searchedmodifications.size(); i++) {
+			searchedmodifications[i].load(is);
+		}
+
+		is.read((char *)&maximumnumberofthreads, sizeof(int));
+		is.read((char *)&mode, sizeof(eModeType));
+		is.read((char *)&scoretype, sizeof(eScoreType));
+		is.read((char *)&maximumcombinedlosses, sizeof(int));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 33)) {
+			is.read((char *)&maximumcombinedelements, sizeof(int));
+		}
+		else {
+			if (mode == compoundsearch) {
+				maximumcombinedelements = maximumcombinedlosses;
+			}
+			else {
+				maximumcombinedelements = 200;
+			}
+		}
+
+		//is.read((char *)&clearhitswithoutparent, sizeof(bool));
+		is.read((char *)&reportunmatchedtheoreticalpeaks, sizeof(bool));
+		is.read((char *)&generateisotopepattern, sizeof(bool));
+		is.read((char *)&minimumpatternsize, sizeof(int));
+		is.read((char *)&minimumfeaturesize, sizeof(int));
+		is.read((char *)&minimumiontypes, sizeof(int));
+		is.read((char *)&basicformulacheck, sizeof(bool));
+		is.read((char *)&advancedformulacheck, sizeof(bool));
+		is.read((char *)&noratiocheck, sizeof(bool));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 11)) {
+			is.read((char *)&calculatefdrs, sizeof(bool));
+		}
+		else {
+			calculatefdrs = true;
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 1)) {
+			is.read((char *)&minimumannotationintensityrelative, sizeof(double));
+			is.read((char *)&minimumannotationintensityabsolute, sizeof(unsigned));
+		}
+		else {
+			minimumannotationintensityrelative = 0;
+			minimumannotationintensityabsolute = 0;
+		}
+
+		is.read((char *)&mzdifftolerance, sizeof(double));
+		is.read((char *)&intensitytolerance, sizeof(double));
+		is.read((char *)&cyclicnterminus, sizeof(bool));
+		is.read((char *)&cycliccterminus, sizeof(bool));
+		is.read((char *)&internalfragments, sizeof(bool));
+		is.read((char *)&enablescrambling, sizeof(bool));
+		is.read((char *)&similaritysearch, sizeof(bool));
+		is.read((char *)&regularblocksorder, sizeof(bool));
+		is.read((char *)&hitsreported, sizeof(int));
+
+		loadString(sequencetag, is);
+		loadString(originalsequencetag, is);
+		loadString(searchedsequence, is);
+		loadString(originalsearchedsequence, is);
+		loadString(searchedsequenceNtermmodif, is);
+		loadString(searchedsequenceCtermmodif, is);
+		loadString(searchedsequenceTmodif, is);
+		loadString(searchedsequenceformula, is);
+
+		is.read((char *)&maximumnumberofcandidates, sizeof(int));
+		is.read((char *)&blindedges, sizeof(int));
+
+		loadString(sequencedatabasefilename, is);
+		sequencedatabase.load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+
+		is.read((char *)&size, sizeof(int));
+		fragmentionsfordenovograph.resize(size);
+		for (int i = 0; i < (int)fragmentionsfordenovograph.size(); i++) {
+			is.read((char *)&fragmentionsfordenovograph[i], sizeof(eFragmentIonType));
+		}
+
+		is.read((char *)&size, sizeof(int));
+		ionsfortheoreticalspectraMS1.resize(size);
+		for (int i = 0; i < (int)ionsfortheoreticalspectraMS1.size(); i++) {
+			if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 23)) {
+				ionsfortheoreticalspectraMS1[i].load(is);
+			}
+			else {
+				// bug before version 2.0.23
+				is.read((char *)&ionsfortheoreticalspectraMS1[i], sizeof(cIonType));
+			}
+		}
+
+		is.read((char *)&size, sizeof(int));
+		ionsfortheoreticalspectraMS2.resize(size);
+		for (int i = 0; i < (int)ionsfortheoreticalspectraMS2.size(); i++) {
+			is.read((char *)&ionsfortheoreticalspectraMS2[i], sizeof(eFragmentIonType));
+		}
+
+		is.read((char *)&size, sizeof(int));
+		neutrallossesdefinitions.resize(size);
+		for (int i = 0; i < (int)neutrallossesdefinitions.size(); i++) {
+			neutrallossesdefinitions[i].load(is);
+		}
+
+		is.read((char *)&size, sizeof(int));
+		originalneutrallossesdefinitions.resize(size);
+		for (int i = 0; i < (int)originalneutrallossesdefinitions.size(); i++) {
+			originalneutrallossesdefinitions[i].load(is);
+		}
+
+		is.read((char *)&size, sizeof(int));
+		neutrallossesfortheoreticalspectra.resize(size);
+		for (int i = 0; i < (int)neutrallossesfortheoreticalspectra.size(); i++) {
+			is.read((char *)&neutrallossesfortheoreticalspectra[i], sizeof(int));
+		}
+
+		is.read((char *)&size, sizeof(int));
+		originalneutrallossesfortheoreticalspectra.resize(size);
+		for (int i = 0; i < (int)originalneutrallossesfortheoreticalspectra.size(); i++) {
+			is.read((char *)&originalneutrallossesfortheoreticalspectra[i], sizeof(int));
+		}
+
+		is.read((char *)&numberofgeneratedneutrallosses, sizeof(int));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 34)) {
+			is.read((char *)&size, sizeof(int));
+			originalelementsdefinitions.resize(size);
+			for (int i = 0; i < (int)originalelementsdefinitions.size(); i++) {
+				originalelementsdefinitions[i].load(is);
+			}
+
+			is.read((char *)&size, sizeof(int));
+			originalelementsfortheoreticalspectra.resize(size);
+			for (int i = 0; i < (int)originalelementsfortheoreticalspectra.size(); i++) {
+				is.read((char *)&originalelementsfortheoreticalspectra[i], sizeof(int));
+			}
+		}
+		else {
+			if (mode == compoundsearch) {
+				originalelementsdefinitions = originalneutrallossesdefinitions;
+				originalelementsfortheoreticalspectra = originalneutrallossesfortheoreticalspectra;
+
+				originalneutrallossesdefinitions.clear();
+				originalneutrallossesfortheoreticalspectra.clear();
+				maximumcombinedlosses = 0;
+			}
+			else {
+				originalelementsdefinitions.clear();
+				originalelementsfortheoreticalspectra.clear();
+
+				pushLossItem(originalelementsdefinitions, "H");
+				pushLossItem(originalelementsdefinitions, "C");
+				pushLossItem(originalelementsdefinitions, "O");
+				pushLossItem(originalelementsdefinitions, "N");
+				pushLossItem(originalelementsdefinitions, "S:1");
+				pushLossItem(originalelementsdefinitions, "P:1");
+
+				originalelementsfortheoreticalspectra.push_back(0);
+				originalelementsfortheoreticalspectra.push_back(1);
+				originalelementsfortheoreticalspectra.push_back(2);
+				originalelementsfortheoreticalspectra.push_back(3);
+			}
+		}
+
+		loadStringVector(peakidtodesc, is);
+		loadStringVector(isotopeformulaidtodesc, is);
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 0, 21)) {
+			loadStringIntMap(pchemresults, is);
+		}
+		else {
+			pchemresults.clear();
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 61)) {
+			loadStringIntMap(wikidataresults, is);
+		}
+		else {
+			wikidataresults.clear();
+		}
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 117)) {
+			loadStringIntMap(airesults, is);
+		}
+		else {
+			airesults.clear();
+		}
+
+		is.read((char *)&defaultmaxx, sizeof(int));
+		is.read((char *)&defaultmaxy, sizeof(int));
+		is.read((char *)&defaultpixelsizex, sizeof(int));
+		is.read((char *)&defaultpixelsizey, sizeof(int));
+		is.read((char *)&vendor, sizeof(eVendorType));
+	}
 
 };
 
@@ -858,28 +1610,22 @@ Q_DECLARE_METATYPE(cParameters);
 
 
 /**
-	\brief An auxiliary structure for search hints.
-*/
-struct hintStructure {
-
-	/**
-		\brief m/z value.
-	*/
-	double mz;
-
-
-	/**
-		\brief Spectrum ID.
-	*/
-	int id;
-
-};
-
-
-/**
 	\brief An auxiliary comparator for search hints.
 */
 bool compareHints(const hintStructure& a, const hintStructure& b);
+
+
+/**
+	\brief Get IDs of spectra in which the theoretical m/z ratio can be found.
+	\param mzratio theoretical m/z ratio
+	\param experimentalpeaks a sorted vector of hint structures
+	\param masserrortolerance m/z error tolerance
+	\param hintset output set of spectra IDs
+	\param minimumannotationintensityrelative minimum relative intensity of the most intense peak in an isotopic pattern
+	\param minimumannotationintensityabsolute minimum absolute intensity of the most intense peak in an isotopic pattern
+	\retval true if the theoretical m/z ratio was mathed; false otherwise
+*/
+bool searchHintSetForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double masserrortolerance, set<int>& hintset, double minimumannotationintensityrelative, unsigned minimumannotationintensityabsolute);
 
 
 
@@ -887,10 +1633,13 @@ bool compareHints(const hintStructure& a, const hintStructure& b);
 	\brief Get IDs of spectra in which the theoretical m/z ratio can be found.
 	\param mzratio theoretical m/z ratio
 	\param experimentalpeaks a sorted vector of hint structures
-	\param fragmentmasserrortolerance m/z error tolerance
-	\param hintset output set of spectra IDs
+	\param masserrortolerance m/z error tolerance
+	\param hintmap the output map, spectrum id and relative intensity
+	\param minimumannotationintensityrelative minimum relative intensity of the most intense peak in an isotopic pattern
+	\param minimumannotationintensityabsolute minimum absolute intensity of the most intense peak in an isotopic pattern
+	\retval true if the theoretical m/z ratio was mathed; false otherwise
 */
-void searchHintForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double fragmentmasserrortolerance, set<int>& hintset);
+bool searchHintMapForDeNovo(double mzratio, vector<hintStructure>& experimentalpeaks, double masserrortolerance, map<int, double>& hintmap, double minimumannotationintensityrelative, unsigned minimumannotationintensityabsolute);
 
 
 #endif

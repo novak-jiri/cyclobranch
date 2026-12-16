@@ -253,6 +253,14 @@ public:
 
 
 	/**
+		\brief Remove Gibbs peaks.
+		\param minrelint minimum relative intensity of the most intense peak
+		\param maxdistance maximum distance from the most intense peak
+	*/
+	void removeGibbsPeaks(double minrelint, double maxdistance);
+
+
+	/**
 		\brief Overloaded operator [].
 		\param position position of a peak in the peak list
 		\retval cPeak reference to the peak
@@ -431,7 +439,25 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		size = (int)peaks.size();
+		os.write((char *)&size, sizeof(int));
+
+		for (int i = 0; i < (int)peaks.size(); i++) {
+			peaks[i].store(os);
+		}
+
+		os.write((char *)&rt, sizeof(double));
+
+		os.write((char *)&rtunit, sizeof(int));
+
+		os.write((char *)&x, sizeof(int));
+		os.write((char *)&y, sizeof(int));
+
+		storeString(title, os);
+	}
 
 
 	/**
@@ -441,7 +467,30 @@ public:
 		\param fileversionpart2 second number of .res the file version
 		\param fileversionpart3 third number of .res the file version
 	*/ 
-	void load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3);
+	template <typename TIFStream> void load(TIFStream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
+		int size;
+
+		is.read((char *)&size, sizeof(int));
+		peaks.resize(size);
+
+		for (int i = 0; i < (int)peaks.size(); i++) {
+			peaks[i].load(is);
+		}
+
+		is.read((char *)&rt, sizeof(double));
+
+		if (isCompatibleVersion(fileversionpart1, fileversionpart2, fileversionpart3, 2, 1, 12)) {
+			is.read((char *)&rtunit, sizeof(int));
+		}
+		else {
+			rtunit = 1;
+		}
+
+		is.read((char *)&x, sizeof(int));
+		is.read((char *)&y, sizeof(int));
+
+		loadString(title, is);
+	}
 
 
 	/**

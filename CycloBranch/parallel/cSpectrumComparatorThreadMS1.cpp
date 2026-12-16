@@ -4,7 +4,7 @@
 #include "gui/cMainThread.h"
 
 
-void cSpectrumComparatorThreadMS1::initialize(cMainThread* mainthread, cParameters* parameters, int peaklistseriesvectorid, cTheoreticalSpectrum* poolspectrum, vector< vector<int> >* hintsindex, cTheoreticalSpectrumList* theoreticalspectrumlist, vector<cPeaksList>* unmatchedpeaks, bool* terminatecomputation) {
+void cSpectrumComparatorThreadMS1::initialize(cMainThread* mainthread, cParameters* parameters, int peaklistseriesvectorid, cTheoreticalSpectrum* poolspectrum, vector< vector<int> >* hintsindex, vector<cTheoreticalSpectrum>* theoreticalspectrumlist, vector<cPeaksList>* unmatchedpeaks, bool* terminatecomputation) {
 	this->mainthread = mainthread;
 	this->parameters = parameters;
 	this->peaklistseriesvectorid = peaklistseriesvectorid;
@@ -32,7 +32,8 @@ void cSpectrumComparatorThreadMS1::run() {
 	unmatchedpeaks->clear();
 	unmatchedpeaks->resize(peaklistseriessize);
 
-	// to do - theoreticalspectrumlist - reserve
+	theoreticalspectrumlist->clear();
+	theoreticalspectrumlist->reserve(peaklistseriessize);
 
 	bool lcms = (parameters->peaklistseriesvector[peaklistseriesvectorid].size() > 1) && !((parameters->peaklistfileformats[peaklistseriesvectorid] == mis) || (parameters->peaklistfileformats[peaklistseriesvectorid] == imzML));
 	bool rtavailable = (parameters->peaklistseriesvector[peaklistseriesvectorid].size() > 1) && (parameters->peaklistseriesvector[peaklistseriesvectorid][parameters->peaklistseriesvector[peaklistseriesvectorid].size() - 1].getRetentionTime() > 0);
@@ -40,7 +41,8 @@ void cSpectrumComparatorThreadMS1::run() {
 
 	for (int i = 0; i < peaklistseriessize; i++) {
 		if (*terminatecomputation) {
-			// to do - clear something ?
+			unmatchedpeaks->clear();
+			theoreticalspectrumlist->clear();
 			return;
 		}
 
@@ -61,7 +63,7 @@ void cSpectrumComparatorThreadMS1::run() {
 		cTheoreticalSpectrum tstmp;
 		tstmp.setParameters(parameters);
 		tstmp.compareMSSpectrum(i, peaklistseriesvectorid, *poolspectrum, (*unmatchedpeaks)[i], *hintsindex, lcms && rtavailable, skipcomparison);
-		theoreticalspectrumlist->add(peaklistseriesvectorid, tstmp);
+		theoreticalspectrumlist->push_back(tstmp);
 	}
 
 	if (mainthread) {

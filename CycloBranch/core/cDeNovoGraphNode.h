@@ -38,14 +38,20 @@ struct nodeEdge {
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		os.write((char *)&nodeid, sizeof(int));
+		os.write((char *)&edgeid, sizeof(int));
+	}
 
 
 	/**
 		\brief Load the structure from an input stream.
 		\param is an input stream
 	*/ 
-	void load(ifstream& is);
+	template <typename TIFStream> void load(TIFStream& is) {
+		is.read((char *)&nodeid, sizeof(int));
+		is.read((char *)&edgeid, sizeof(int));
+	}
 
 };
 

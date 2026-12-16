@@ -478,26 +478,3 @@ int cPeakListSeries::size() {
 }
 
 
-void cPeakListSeries::store(ofstream& os) {
-	int size;
-
-	size = (int)peaklists.size();
-	os.write((char *)&size, sizeof(int));
-
-	for (int i = 0; i < size; i++) {
-		peaklists[i].store(os);
-	}
-}
-
-
-void cPeakListSeries::load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
-	int size;
-
-	is.read((char *)&size, sizeof(int));
-	peaklists.resize(size);
-
-	for (int i = 0; i < size; i++) {
-		peaklists[i].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
-	}
-}
-

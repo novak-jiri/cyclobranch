@@ -1442,28 +1442,6 @@ double uncharge(double mzratio, int charge) {
 }
 
 
-void cFragmentIonType::store(ofstream& os) {
-	storeString(name, os);
-	storeString(summary, os);
-	storeStringIntMap(summarymap, os);
-	os.write((char *)&massdifference, sizeof(double));
-	os.write((char *)&nterminal, sizeof(bool));
-	os.write((char *)&cterminal, sizeof(bool));
-	os.write((char *)&positive, sizeof(bool));
-}
-
-
-void cFragmentIonType::load(ifstream& is) {
-	loadString(name, is);
-	loadString(summary, is);
-	loadStringIntMap(summarymap, is);
-	is.read((char *)&massdifference, sizeof(double));
-	is.read((char *)&nterminal, sizeof(bool));
-	is.read((char *)&cterminal, sizeof(bool));
-	is.read((char *)&positive, sizeof(bool));
-}
-
-
 cFragmentIons::cFragmentIons() {
 	string s = "";
 	recalculateFragments(false, false, s);
@@ -1653,33 +1631,6 @@ void cFragmentIons::recalculateFragments(bool cyclicnterminus, bool cyclicctermi
 }
 
 
-void cFragmentIons::store(ofstream& os) {
-	int size;
-
-	size = (int)fragmentions.size();
-	os.write((char *)&size, sizeof(int));
-	for (auto it = fragmentions.begin(); it != fragmentions.end(); ++it) {
-		os.write((char *)&it->first, sizeof(eFragmentIonType));
-		it->second.store(os);
-	}
-}
-
-
-void cFragmentIons::load(ifstream& is) {
-	int size;
-	eFragmentIonType iontype;
-	cFragmentIonType description;
-
-	is.read((char *)&size, sizeof(int));
-	fragmentions.clear();
-	for (int i = 0; i < size; i++) {
-		is.read((char *)&iontype, sizeof(eFragmentIonType));
-		description.load(is);
-		fragmentions[iontype] = description;
-	}
-}
-
-
 void initializeFragmentIonsForDeNovoGraphOfCyclicPeptides(vector<eFragmentIonType>& fragmentions) {
 	fragmentions.push_back(b_ion);
 }
@@ -1721,20 +1672,6 @@ void initializeFragmentIonsForDeNovoGraphOfCyclicPolyketide(vector<eFragmentIonT
 	fragmentions.push_back(l1h_ion);
 	fragmentions.push_back(l2h_ion);
 	fragmentions.push_back(cyclic_polyketide_precursor_ion);
-}
-
-
-void neutralLoss::store(ofstream& os) {
-	storeString(summary, os);
-	storeStringIntMap(summarymap, os);
-	os.write((char *)&massdifference, sizeof(double));
-}
-
-
-void neutralLoss::load(ifstream& is) {
-	loadString(summary, is);
-	loadStringIntMap(summarymap, is);
-	is.read((char *)&massdifference, sizeof(double));
 }
 
 

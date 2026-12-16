@@ -29,10 +29,13 @@
 #include "core/cGlobalPreferences.h"
 #include "gui/cMultipleDatasetsTableProxyModel.h"
 #include "gui/cPubChemSearchWidget.h"
+#include "gui/cWikiDataSearchWidget.h"
 #include "gui/cEventFilter.h"
 #include "gui/cChromatogramWindowWidget.h"
 #include "gui/cDefineCalibrationWidget.h"
 #include "gui/cCalibrationChart.h"
+#include "gui/cAISettingsDialog.h"
+#include "gui/cAISearchWidget.h"
 
 
 // forward declarations
@@ -139,6 +142,18 @@ public:
 
 
 	/**
+		\brief Clear the dilutions vector.
+	*/
+	void clearDilutionsVector();
+
+
+	/**
+		\brief Clear the additional multipliers vector.
+	*/
+	void clearAdditionalMultipliersVector();
+
+
+	/**
 		\brief Apply new global preferences.
 		\param globalpreferences global preferences of the application
 	*/
@@ -150,6 +165,20 @@ public:
 		\retval cPubChemSearchWidget reference to cPubChemSearchWidget
 	*/
 	cPubChemSearchWidget* getPubChemSearchWidget();
+
+
+	/**
+		\brief Get the reference to cWikidataSearchWidget.
+		\retval cWikidataSearchWidget reference to cWikidataSearchWidget
+	*/
+	cWikidataSearchWidget* getWikidataSearchWidget();
+
+
+	/**
+		\brief Get the reference to cAISearchWidget.
+		\retval cAISearchWidget reference to cAISearchWidget
+	*/
+	cAISearchWidget* getAISearchWidget();
 
 
 	/**
@@ -166,6 +195,15 @@ public:
 	cCalibrationChart* getCalibrationChartWidget();
 
 
+	/**
+		\brief Get a list of theoretical features.
+		\param mz an input list of m/z values
+		\param features an output list of theoretical features
+		\param featurethreshold a threshold for feature clustering
+	*/
+	void getTheoreticalFeatures(vector<double>& mz, vector<double>& features, double featurethreshold);
+
+
 private:
 
 	QString title;
@@ -177,8 +215,12 @@ private:
 	cTheoreticalSpectrumList* listoftheoreticalspectra;
 
 	cPubChemSearchWidget* pubchemsearchwidget;
+	cWikidataSearchWidget* wikidatasearchwidget;
 	cDefineCalibrationWidget* definecalibrationwidget;
 	cCalibrationChart* calibrationchartwidget;
+
+	cAISettingsDialog* aisettings;
+	cAISearchWidget* aisearchwidget;
 
 	QMenuBar* menuBar;
 	QMenu* menuFile;
@@ -192,10 +234,14 @@ private:
 
 	QToolBar* toolbarView;
 
+	QToolBar* toolbarStandards;
+
 	QToolBar* toolbarCalibration;
 
 	QToolBar* toolbarSearch;
 	QAction* actionSearchPubChem;
+	QAction* actionSearchWikidata;
+	QAction* actionSearchAI;
 
 	QToolBar* toolbarHelp;
 	QAction* actionHTMLDocumentation;
@@ -210,10 +256,20 @@ private:
 	QHBoxLayout* peakshapehboxlayout;
 	QWidget* peakshapewidget;
 
-	QLabel* standardlabel;
-	QComboBox* comboboxstandard;
-	QHBoxLayout* standardhboxlayout;
-	QWidget* standardwidget;
+	vector<QLabel*> standardlabels;
+	vector<QComboBox*> comboboxesstandard;
+	vector<QHBoxLayout*> standardhboxlayouts;
+	vector<QWidget*> standardwidgets;
+
+	QLabel* forcevaluelabel;
+	QComboBox* comboboxforcevalue;
+	QHBoxLayout* forcevaluehboxlayout;
+	QWidget* forcevaluewidget;
+
+	QLabel* replicateslabel;
+	QComboBox* comboboxreplicates;
+	QHBoxLayout* replicateshboxlayout;
+	QWidget* replicateswidget;
 
 	QLabel* calibrationlabely;
 	QDoubleSpinBox* calibrationspinboxa;
@@ -221,7 +277,8 @@ private:
 	QDoubleSpinBox* calibrationspinboxb;
 	QPushButton* calibrationsetbutton;
 	QPushButton* calibrationdefinebutton;
-	QPushButton* calibrationviewbutton;
+	QPushButton* viewcalibrationcurvebutton;
+	QPushButton* viewmetaboliccurvebutton;
 	QHBoxLayout* calibrationhboxlayout;
 	QWidget* calibrationwidget;
 
@@ -247,12 +304,27 @@ private:
 	int activefileid;
 	int datatypeview;
 	int peakshape;
-	int standard;
+	vector<int> standards;
+	int forcevalue;
+	int replicates;
 	double calibrationa;
 	double calibrationb;
 	int systemcolumns;
 
+	vector<double> internaldilutionsvector;
+	vector<double> internaladditionalmultipliersvector;
+
+	QString lastkeywordswikidata;
+	int lastwikioption;
+
+	QString lastkeywordspubchem;
+	int lastpubchemoption;
+
 	void getEICFromMultiMap(int datafileid, multimap<int, pair<int, int> >& compoundmultimap, cPeaksList& eicchromatogram, bool highestpeaks);
+
+	int findTheoreticalFeatureID(double value, vector<double>& features, double threshold);
+
+	double getXValueFromEquation(double yvalue, double a, double b);
 
 
 protected:
@@ -285,6 +357,12 @@ private slots:
 	void standardChanged(int index);
 
 
+	void forceValueChanged(int index);
+
+
+	void replicatesChanged(int index);
+
+
 	void calibrationSetButtonReleased();
 
 
@@ -292,6 +370,9 @@ private slots:
 
 
 	void calibrationViewButtonReleased();
+
+
+	void metabolicViewButtonReleased();
 
 
 	void calibrationCurveRedefined();
@@ -303,7 +384,49 @@ private slots:
 	void rowClicked(const QModelIndex& item);
 
 
+	void searchPubChemNamesOnlineREST();
+
+
+	void searchPubChemNamesOnline();
+
+
+	void searchPubChemNamesOffline();
+
+
+	void searchPubChemTaxonsOnline();
+
+
+	void searchPubChemTaxonsOffline();
+
+
+	void searchPubChemReferencesOnline(bool searchkeywords);
+
+
+	void searchPubChemReferencesOffline(bool searchkeywords);
+
+
 	void searchPubChem();
+
+
+	void searchWikidataKeywords();
+
+
+	void searchWikidataNames();
+
+
+	void searchWikidataTaxons();
+
+
+	void searchWikidataUseRole();
+
+
+	void searchWikidata();
+
+
+	void searchAIOnline(int querytype, eProvider provider, string endpoint, string key, string model, string prompt, string manualresponse);
+
+
+	void searchAI();
 
 
 	void setColumnSize();
@@ -341,6 +464,7 @@ signals:
 	void multipleDatasetsTableRowClicked(int datasetid, int spectrumid, int peakid, int datatypeview, int peakshape, string name, string iontype, string mzstr);
 
 };
+
 
 #endif
 

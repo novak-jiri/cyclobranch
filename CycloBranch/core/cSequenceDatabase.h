@@ -95,7 +95,16 @@ public:
 		\brief Store the structure into an output stream.
 		\param os an output stream
 	*/ 
-	void store(ofstream& os);
+	template <typename TOFStream> void store(TOFStream& os) {
+		int size;
+
+		size = (int)sequences.size();
+		os.write((char *)&size, sizeof(int));
+
+		for (int i = 0; i < (int)sequences.size(); i++) {
+			sequences[i].store(os);
+		}
+	}
 
 
 	/**
@@ -105,7 +114,23 @@ public:
 		\param fileversionpart2 second number of .res the file version
 		\param fileversionpart3 third number of .res the file version
 	*/ 
-	void load(ifstream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3);
+	template <typename TIFStream> void load(TIFStream& is, int fileversionpart1, int fileversionpart2, int fileversionpart3) {
+		int size;
+
+		is.read((char *)&size, sizeof(int));
+		sequences.resize(size);
+
+		for (int i = 0; i < (int)sequences.size(); i++) {
+			sequences[i].load(is, fileversionpart1, fileversionpart2, fileversionpart3);
+		}
+	}
+
+
+	/**
+		\brief Attach another cSequenceDatabase.
+		\param sequencedatabase another sequence database
+	*/
+	void attach(cSequenceDatabase& sequencedatabase);
 
 
 	/**
